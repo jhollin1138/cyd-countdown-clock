@@ -40,7 +40,6 @@ Created by **jhollin1138**.
 | 8 Ω speaker, 0.5–1 W | Plugs into the 2-pin 1.25 mm **SPEAK** connector |
 | microSD card (optional) | FAT32. Holds photos and sounds if you want more than internal flash allows. |
 | 5 V supply | USB, or 5 V into **VIN/GND** on the 4-pin 1.25 mm power connector (for example a USB-C conveter, breakout, or a PD trigger board **set to 5 V**) |
-
 | DS3231 clock module (optional) | Keeps the time through power cuts and WiFi outages. See [Clock module](#clock-module-ds3231-optional). |
 
 **Case design notes**
