@@ -338,7 +338,7 @@ static void infoDraw() {
   tft.setFreeFont(&FreeSans9pt7b);
   uint32_t up = millis() / 1000;
   String lines[7] = {
-    FW_NAME "  v" FW_VERSION,
+    String(FW_NAME "  v" FW_VERSION) + (rtcPresent() ? "  + DS3231" : ""),
     "Created by " FW_AUTHOR,
     "Settings page: http://" HOSTNAME ".local",
     "IP address: " + (WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString() : String("not connected")),

@@ -18,6 +18,7 @@ std::vector<String> images;
 static SPIClass sdSPI(VSPI);  // display is on HSPI, touch is bit-banged
 static WiFiManager wm;
 static bool servicesStarted = false;
+bool wifiSaved = false;  // WiFi details are stored (so being offline is temporary)
 
 // Called once WiFi is connected (at boot, from the phone portal, or from the on-screen WiFi tool)
 static void goOnline() {
@@ -29,11 +30,12 @@ static void goOnline() {
     servicesStarted = true;
     MDNS.begin(HOSTNAME);
     MDNS.addService("http", "tcp", 80);
+    rtcWatchNtp();  // copy internet time into the DS3231 after each sync
     configTzTime(cfg.tz.c_str(), "pool.ntp.org", "time.nist.gov");
     webBegin();
     weatherBegin();
   }
-  if (!uiActive()) {
+  if (!uiActive() && millis() < 120000) {  // only around startup, not when WiFi returns later
     displayMessage("Connected!", "Settings: http://" HOSTNAME ".local",
                    "http://" + WiFi.localIP().toString(), "Hold the screen for the menu");
     displayHold(6000);
@@ -48,6 +50,7 @@ void setup() {
   if (!LittleFS.begin(true)) Serial.println("LittleFS mount failed");
   diagBegin();
   loadConfig();
+  rtcBegin();  // DS3231, if installed: correct time right away, even without internet
   hwBegin();
   displayBegin();
 
@@ -67,6 +70,7 @@ void setup() {
   wm.setConfigPortalBlocking(false);  // keep the touch screen usable while the phone portal runs
   wm.setConfigPortalTimeout(0);
   wm.setConnectTimeout(20);
+  wifiSaved = wm.getWiFiIsSaved();
   if (wm.autoConnect(AP_NAME)) {
     goOnline();
   } else {
@@ -78,6 +82,12 @@ void setup() {
 void loop() {
   if (netState == NET_PORTAL) {
     wm.process();
+    // Saved network unreachable (e.g. router still rebooting after an outage): keep retrying
+    static uint32_t lastRetry = 0;
+    if (wifiSaved && WiFi.status() != WL_CONNECTED && millis() - lastRetry > 30000) {
+      lastRetry = millis();
+      WiFi.begin();
+    }
     if (WiFi.status() == WL_CONNECTED) {
       if (wm.getConfigPortalActive()) wm.stopConfigPortal();
       goOnline();
@@ -88,5 +98,6 @@ void loop() {
   hwLoop();
   displayLoop();
   diagLoop();
+  rtcLoop();
   delay(2);
 }

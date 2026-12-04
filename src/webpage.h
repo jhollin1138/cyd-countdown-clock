@@ -125,9 +125,17 @@ function fill(){
   F.forEach(k=>{const e=$(k);if(e.type=='checkbox')e.checked=!!C[k];else if(k=='metric')e.value=C[k]?'1':'0';else e.value=C[k]??''});
   $('tzsel').value=TZ.some(t=>t[1]==C.tz)?C.tz:'';$('mbv').textContent=C.manualBright;$('volv').textContent=C.volume+'%';$('qh').value=C.homeName||'';showH();renderEvs()}
 function showH(){$('llh').innerHTML=C.homeLat!=null?'&#127968; '+(+C.homeLat).toFixed(3)+', '+(+C.homeLon).toFixed(3):'Not set'}
+// Place search: Open-Meteo matches the town name only, so "Mount Clemens, MI, USA" is split into the
+// name and hints ("mi", "usa") that rank the results (state abbreviations understood).
+const US_ST={al:'alabama',ak:'alaska',az:'arizona',ar:'arkansas',ca:'california',co:'colorado',ct:'connecticut',de:'delaware',dc:'district of columbia',fl:'florida',ga:'georgia',hi:'hawaii',id:'idaho',il:'illinois',in:'indiana',ia:'iowa',ks:'kansas',ky:'kentucky',la:'louisiana',me:'maine',md:'maryland',ma:'massachusetts',mi:'michigan',mn:'minnesota',ms:'mississippi',mo:'missouri',mt:'montana',ne:'nebraska',nv:'nevada',nh:'new hampshire',nj:'new jersey',nm:'new mexico',ny:'new york',nc:'north carolina',nd:'north dakota',oh:'ohio',ok:'oklahoma',or:'oregon',pa:'pennsylvania',ri:'rhode island',sc:'south carolina',sd:'south dakota',tn:'tennessee',tx:'texas',ut:'utah',vt:'vermont',va:'virginia',wa:'washington',wv:'west virginia',wi:'wisconsin',wy:'wyoming',pr:'puerto rico'};
+function expandHint(h){if(['usa','us','u.s.','u.s.a.','america'].includes(h))return 'united states';if(h=='uk')return 'united kingdom';return (h.length==2&&US_ST[h])||h}
+function hintScore(f,raw,exp){f=(f||'').toLowerCase();if(!f)return 0;if(f==exp||f==raw)return 3;if(exp.length>=3&&f.startsWith(exp))return 2;return 0}
+async function placeSearch(q){const parts=q.split(','),name=parts[0].trim(),hints=parts.slice(1).map(h=>h.trim().toLowerCase()).filter(Boolean);
+  const r=await(await fetch('https://geocoding-api.open-meteo.com/v1/search?count=10&language=en&format=json&name='+encodeURIComponent(name))).json();
+  const res=(r.results||[]).map((g,k)=>({g,k,s:hints.reduce((t,h)=>{const x=expandHint(h);return t+hintScore(g.admin1,h,x)+hintScore(g.country,h,x)+((g.country_code||'').toLowerCase()==h?2:0)},0)}));
+  res.sort((a,b)=>b.s-a.s||a.k-b.k);return res.map(x=>x.g)}
 async function geoH(){const q=$('qh').value.trim();if(!q)return;
-  try{const r=await(await fetch('https://geocoding-api.open-meteo.com/v1/search?count=8&language=en&format=json&name='+encodeURIComponent(q))).json();
-  GR.h=r.results||[];const s=$('gh');if(!GR.h.length){s.style.display='none';return toast('No matches found',1)}
+  try{GR.h=await placeSearch(q);const s=$('gh');if(!GR.h.length){s.style.display='none';return toast('No matches found',1)}
   s.innerHTML='<option value="">Choose a match&hellip;</option>'+GR.h.map((g,k)=>`<option value="${k}">${esc([g.name,g.admin1,g.country].filter(Boolean).join(', '))}</option>`).join('');s.style.display='block'}
   catch(e){toast('Search needs internet access from this device',1)}}
 function pickH(k){if(k==='')return;const g=GR.h[k];C.homeName=[g.name,g.admin1].filter(Boolean).join(', ');C.homeLat=g.latitude;C.homeLon=g.longitude;$('qh').value=C.homeName;$('gh').style.display='none';showH()}
@@ -149,8 +157,7 @@ function renderEvs(){
 <p style="text-align:right;margin:10px 0 0"><button class="del" onclick="if(confirm('Remove this event?')){C.events.splice(${i},1);renderEvs()}">Remove</button></p></div>`).join('')||'<p class="mut">No events yet. Add one below.</p>'}
 function addEv(){if(C.events.length>=6)return toast('Maximum of 6 events',1);C.events.push({name:'New event',target:'',place:'',img:'',shade:1});renderEvs()}
 async function geo(i){const q=$('q'+i).value.trim();if(!q)return;
-  try{const r=await(await fetch('https://geocoding-api.open-meteo.com/v1/search?count=8&language=en&format=json&name='+encodeURIComponent(q))).json();
-  GR[i]=r.results||[];const s=$('g'+i);if(!GR[i].length){s.style.display='none';return toast('No matches found',1)}
+  try{GR[i]=await placeSearch(q);const s=$('g'+i);if(!GR[i].length){s.style.display='none';return toast('No matches found',1)}
   s.innerHTML='<option value="">Choose a match&hellip;</option>'+GR[i].map((g,k)=>`<option value="${k}">${esc([g.name,g.admin1,g.country].filter(Boolean).join(', '))}</option>`).join('');s.style.display='block'}
   catch(e){toast('Search needs internet access from this device',1)}}
 function pick(i,k){if(k==='')return;const g=GR[i][k],e=C.events[i];e.place=[g.name,g.admin1].filter(Boolean).join(', ');e.lat=g.latitude;e.lon=g.longitude;
@@ -207,7 +214,7 @@ async function waitBack(){for(let i=0;i<30;i++){try{const r=await fetch('/api/st
 async function status(){try{const s=await(await fetch('/api/status')).json();ldrNow=s.ldr;$('ldr').textContent=s.ldr;
   $('st').textContent=s.time+(s.active?' · showing: '+s.active:'');
   $('fwv').textContent='v'+s.fw;
-  $('sys').innerHTML=`Firmware ${esc(s.fw)} &middot; IP ${esc(s.ip)} &middot; WiFi ${esc(s.ssid)} (${s.rssi} dBm) &middot; Free memory ${Math.floor(s.heap/1024)} KB (largest block ${Math.floor(s.maxBlock/1024)} KB) &middot; Up ${Math.floor(s.up/3600)}h ${Math.floor(s.up%3600/60)}m<br>Weather: ${esc(s.wx)}<br>Last restart: ${esc(s.restart)} &middot; <a href="/api/restarts" target="_blank" style="color:var(--acc)">Restart log</a>`}catch(e){$('st').textContent='Clock not reachable'}}
+  $('sys').innerHTML=`Firmware ${esc(s.fw)} &middot; IP ${esc(s.ip)} &middot; WiFi ${esc(s.ssid)} (${s.rssi} dBm) &middot; Free memory ${Math.floor(s.heap/1024)} KB (largest block ${Math.floor(s.maxBlock/1024)} KB) &middot; Up ${Math.floor(s.up/3600)}h ${Math.floor(s.up%3600/60)}m<br>Weather: ${esc(s.wx)}<br>Clock module (DS3231): ${esc(s.rtc)}<br>Last restart: ${esc(s.restart)} &middot; <a href="/api/restarts" target="_blank" style="color:var(--acc)">Restart log</a>`}catch(e){$('st').textContent='Clock not reachable'}}
 async function save(){gather();for(const e of C.events){if(!e.target)return toast('Set a date and time for "'+e.name+'"',1)}
   try{const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(C)});if(!r.ok)return toast(await r.text(),1);toast('Saved');
     C=await(await fetch('/api/config')).json();C.events=C.events||[];renderEvs()}catch(e){toast('Clock not reachable',1)}}

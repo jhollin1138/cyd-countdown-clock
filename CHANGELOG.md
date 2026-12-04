@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.5.0
+- **DS3231 clock module support** (optional): wire one to the CN1 connector (IO27 = SDA, IO22 = SCL) and the clock has the right time at power-up, even without internet. It's set from internet time automatically. See the README.
+- If the saved WiFi network can't be reached, a clock with the right time (from the DS3231) keeps running and retries WiFi every 30 seconds in the background instead of showing the setup screen. Desk clock mode also opens offline.
+- **Place search fixes:**
+  - names with spaces ("Las Vegas", "Mount Clemens") now work on the clock; the search uses a secure connection first
+  - you can add a state, region or country after a comma ("Mount Clemens, MI, USA"); it ranks the results instead of causing "No matches"
+  - US state abbreviations are understood; same behavior on the settings page
+- Menu → Info and the settings page show whether a clock module is installed.
+
 ## 1.4.2
 - **Fixed random restarts:** reading weather over plain HTTP could busy-wait while data trickled in, starving the system's idle task until the watchdog restarted the clock. The response is now read with short pauses, then parsed.
 

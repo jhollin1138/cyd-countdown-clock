@@ -596,10 +596,13 @@ void displayLoop() {
     if (uiActive()) uiLoop(te);
     return;
   }
-  if (netState == NET_PORTAL) {
+  // WiFi setup screen, unless the network is only temporarily unreachable and we already know
+  // the time (DS3231): then keep showing the clock and let WiFi reconnect in the background
+  if (netState == NET_PORTAL && !(wifiSaved && timeValid())) {
     portalLoop(te);
     return;
   }
+  if (portalDrawn) needRedraw = true;
   portalDrawn = false;
 
   if (infoUntil || celebUntil) {
@@ -629,7 +632,7 @@ void displayLoop() {
 
   time_t now = time(nullptr);
   // Desk clock: restore it if it was left on, or show it when there's nothing to count down to
-  if (netState == NET_ONLINE) {
+  if (netState != NET_CONNECTING) {
     if (cfg.deskOn) {
       uiOpen(UI_HOME);
       return;

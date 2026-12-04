@@ -50,6 +50,7 @@ static void handleStatus() {
   d["maxBlock"] = ESP.getMaxAllocHeap();
   d["wx"] = weatherStatus();
   d["restart"] = diagLastRestart();
+  d["rtc"] = rtcStatus();
   d["up"] = millis() / 1000;
   d["ldr"] = ldrRaw();
   if (timeValid()) {

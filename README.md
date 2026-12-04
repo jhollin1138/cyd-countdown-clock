@@ -41,6 +41,8 @@ Created by **jhollin1138**.
 | microSD card (optional) | FAT32. Holds photos and sounds if you want more than internal flash allows. |
 | 5 V supply | USB, or 5 V into **VIN/GND** on the 4-pin 1.25 mm power connector (for example a USB-C conveter, breakout, or a PD trigger board **set to 5 V**) |
 
+| DS3231 clock module (optional) | Keeps the time through power cuts and WiFi outages. See [Clock module](#clock-module-ds3231-optional). |
+
 **Case design notes**
 - The **light sensor** is on the front beside the screen. Leave a 3–4 mm hole or light pipe over it.
 - **Block the backlight bleed next to the light sensor.** The display leaks a lot of light right beside the sensor, so it always reads "bright" and auto-brightness never dims. Cover the bleed area with a small piece of black electrical tape, and/or add a printed shield around the sensor. To check: on the settings page, the live sensor reading should rise clearly when you cover the sensor with something opaque or turn off the room lights. A fingertip isn't a good test, because red light passes through skin.
@@ -55,6 +57,26 @@ A matching enclosure is on MakerWorld: **[CYD Countdown Clock](https://makerworl
 - Hardware: 4 × M3×16 mm socket head cap screws (case), 2 × M3×6 mm button head screws (speaker bracket)
 - Two-color print, with profiles for the A1 mini (two plates) and larger printers (one plate, print by object)
 - Power: a USB-C conveter board wired to the CYD's VIN and GND. Check for +5 V on the VIN wire before connecting the board.
+
+### Clock module (DS3231, optional)
+
+Without a clock module, the clock needs the internet to learn the time after every power-up. With a DS3231, it shows the right time immediately and keeps counting down when WiFi is down.
+
+The small "Raspberry Pi" style DS3231 module (5 pins: +, D, C, NC, −) connects to the CYD's **CN1** expansion connector (4-pin 1.25 mm: GND, IO22, IO27, 3.3V):
+
+| Module | CYD CN1 |
+|---|---|
+| **+** | 3.3V |
+| **D** (SDA) | IO27 |
+| **C** (SCL) | IO22 |
+| **−** | GND |
+| NC | not connected |
+
+- Power it from **3.3 V**, not 5 V.
+- These modules use a CR1220 or rechargeable ML1220 coin cell. The larger ZS-042 board (with a CR2032 holder) has a charging circuit meant for a rechargeable LIR2032. With a regular CR2032, remove its charging diode or resistor.
+- No setting is needed: the clock finds the module at startup. Menu → Info shows "+ DS3231", and the settings page shows its status under System.
+- The module is set from internet time each time the clock syncs, so it never needs adjusting. If its battery was ever removed, the clock ignores it until the next sync.
+- If the saved WiFi network is unreachable at startup, the clock keeps running on the module's time and keeps trying to reconnect in the background, instead of stopping at the WiFi setup screen.
 
 ## Installing
 
@@ -106,6 +128,8 @@ A 320×240 photo is about 25–35 KB. You can copy baseline (not progressive) JP
 
 ## Weather
 
+**Place search:** type the town name, optionally followed by a state, region or country: `Las Vegas`, `Mount Clemens, MI`, `Springfield, Missouri, USA`. The search looks up the town name and uses the rest to put the best match first. US state abbreviations work.
+
 Weather for every event location and your home location is fetched in a single request a few seconds after the clock connects, then refreshed every 15 minutes (the rate at which Open-Meteo updates current conditions). If a request fails, it retries after 2 minutes.
 
 ## Screenshots
@@ -135,6 +159,7 @@ To capture the clock's screen, go to the screen you want on the clock, then clic
 | `src/web.cpp`, `src/webpage.h` | Settings web server and page |
 | `src/hw.cpp` | Backlight, light sensor, touch and gestures, RGB LED |
 | `src/config.cpp` | Settings storage and photo library |
+| `src/rtc.cpp` | Optional DS3231 clock module |
 | `partitions.csv` | Flash layout with two app slots for wireless updates |
 | `scripts/versioned_bin.py` | Build step that saves `firmware/countdown-clock-<board>-v<version>.bin` |
 

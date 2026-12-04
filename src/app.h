@@ -8,7 +8,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 
-#define FW_VERSION "1.4.2"
+#define FW_VERSION "1.5.0"
 #define FW_NAME "Countdown Clock"
 #define FW_AUTHOR "jhollin1138"
 #define MAX_EVENTS 6
@@ -89,6 +89,7 @@ extern volatile uint32_t configGen;
 extern volatile bool needRedraw;
 extern volatile uint32_t wxUpdatedMask;
 extern volatile NetState netState;
+extern bool wifiSaved;
 extern fs::FS* imgFS;
 extern bool sdOK;
 extern std::vector<String> images;
@@ -167,11 +168,18 @@ void uiLoop(const TouchEvt& e);
 bool runCalibration();
 
 // weather.cpp
-struct GeoHit { String label, shortName; float lat, lon; };
+struct GeoHit { String label, shortName; float lat, lon; String region, country, code; };
 void weatherBegin();
 const char* wxText(int code);
 bool geocode(const String& q, std::vector<GeoHit>& out, String& err);
 String weatherStatus();  // "OK at 8:15 PM via HTTP" or the last error
+
+// rtc.cpp (optional DS3231 module)
+void rtcBegin();
+void rtcWatchNtp();
+void rtcLoop();
+bool rtcPresent();
+String rtcStatus();
 
 // diag.cpp
 void diagBegin();

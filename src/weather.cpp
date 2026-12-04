@@ -4,6 +4,7 @@
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
+#include <algorithm>
 
 volatile uint32_t wxUpdatedMask = 0;
 SemaphoreHandle_t netMux;
@@ -99,8 +100,10 @@ static time_t lastOkAt = 0, lastErrAt = 0;
 // GET a JSON document from Open-Meteo. Tries plain HTTP first: the data is public, and skipping
 // TLS saves ~40 KB of memory and a slow handshake. Falls back to HTTPS if HTTP fails.
 // Call with netMux held.
-static bool getJson(const char* host, const String& path, JsonDocument& filter, JsonDocument& doc, String& err) {
-  for (int secure = 0; secure < 2; secure++) {
+static bool getJson(const char* host, const String& path, JsonDocument& filter, JsonDocument& doc, String& err,
+                    bool secureFirst = false) {
+  for (int attempt = 0; attempt < 2; attempt++) {
+    bool secure = secureFirst ? attempt == 0 : attempt == 1;
     WiFiClient plain;
     WiFiClientSecure tls;
     if (secure) tls.setInsecure();  // public, read-only data; skips certificate bundle management
@@ -307,36 +310,121 @@ static String urlEncode(const String& s) {
 }
 
 // Place-name search used by the on-screen trip editor and home location setting.
-bool geocode(const String& q, std::vector<GeoHit>& out, String& err) {
-  out.clear();
-  if (WiFi.status() != WL_CONNECTED) { err = "Not connected to WiFi"; return false; }
+// ---------- Place search ----------
+// Open-Meteo matches the town name only, so "Mount Clemens, MI, USA" finds nothing. We search for
+// the part before the first comma and use the rest ("MI", "Michigan", "USA") to rank the results.
+static const char* const US_STATES[][2] = {
+  {"al", "alabama"}, {"ak", "alaska"}, {"az", "arizona"}, {"ar", "arkansas"}, {"ca", "california"},
+  {"co", "colorado"}, {"ct", "connecticut"}, {"de", "delaware"}, {"dc", "district of columbia"},
+  {"fl", "florida"}, {"ga", "georgia"}, {"hi", "hawaii"}, {"id", "idaho"}, {"il", "illinois"},
+  {"in", "indiana"}, {"ia", "iowa"}, {"ks", "kansas"}, {"ky", "kentucky"}, {"la", "louisiana"},
+  {"me", "maine"}, {"md", "maryland"}, {"ma", "massachusetts"}, {"mi", "michigan"}, {"mn", "minnesota"},
+  {"ms", "mississippi"}, {"mo", "missouri"}, {"mt", "montana"}, {"ne", "nebraska"}, {"nv", "nevada"},
+  {"nh", "new hampshire"}, {"nj", "new jersey"}, {"nm", "new mexico"}, {"ny", "new york"},
+  {"nc", "north carolina"}, {"nd", "north dakota"}, {"oh", "ohio"}, {"ok", "oklahoma"}, {"or", "oregon"},
+  {"pa", "pennsylvania"}, {"ri", "rhode island"}, {"sc", "south carolina"}, {"sd", "south dakota"},
+  {"tn", "tennessee"}, {"tx", "texas"}, {"ut", "utah"}, {"vt", "vermont"}, {"va", "virginia"},
+  {"wa", "washington"}, {"wv", "west virginia"}, {"wi", "wisconsin"}, {"wy", "wyoming"}, {"pr", "puerto rico"},
+};
+
+static String lower(String s) {
+  s.toLowerCase();
+  s.trim();
+  return s;
+}
+
+// Expand "mi" -> "michigan", "usa"/"us" -> "united states"
+static String expandHint(const String& h) {
+  if (h == "usa" || h == "us" || h == "u.s." || h == "u.s.a." || h == "america") return "united states";
+  if (h == "uk") return "united kingdom";
+  if (h.length() == 2)
+    for (auto& st : US_STATES)
+      if (h == st[0]) return st[1];
+  return h;
+}
+
+static int matchScore(const String& field, const String& raw, const String& exp) {
+  if (!field.length()) return 0;
+  if (field == exp || field == raw) return 3;
+  if (exp.length() >= 3 && field.startsWith(exp)) return 2;
+  return 0;
+}
+
+struct Ranked { GeoHit hit; int score; int order; };
+
+static bool searchName(const String& encoded, std::vector<Ranked>& out, String& err) {
   JsonDocument filter;
   JsonObject f = filter["results"][0].to<JsonObject>();
   f["name"] = true;
   f["admin1"] = true;
   f["country"] = true;
+  f["country_code"] = true;
   f["latitude"] = true;
   f["longitude"] = true;
   JsonDocument doc;
-  String e;
   xSemaphoreTake(netMux, portMAX_DELAY);
+  // Secure connection first: Open-Meteo's plain-HTTP search drops names containing spaces
   bool got = getJson("geocoding-api.open-meteo.com",
-                     "/v1/search?count=5&language=en&format=json&name=" + urlEncode(q), filter, doc, e);
+                     "/v1/search?count=10&language=en&format=json&name=" + encoded, filter, doc, err, true);
   xSemaphoreGive(netMux);
-  if (!got) {
-    err = "Search failed: " + e;
-    return false;
-  }
+  if (!got) return false;
   for (JsonObject r : doc["results"].as<JsonArray>()) {
-    GeoHit h;
+    Ranked k;
     String name = r["name"] | "";
     String a1 = r["admin1"] | "";
     String ctry = r["country"] | "";
-    h.shortName = a1.length() ? name + ", " + a1 : name;
-    h.label = h.shortName + (ctry.length() ? ", " + ctry : String(""));
-    h.lat = r["latitude"] | 0.0f;
-    h.lon = r["longitude"] | 0.0f;
-    if (name.length()) out.push_back(h);
+    k.hit.shortName = a1.length() ? name + ", " + a1 : name;
+    k.hit.label = k.hit.shortName + (ctry.length() ? ", " + ctry : String(""));
+    k.hit.lat = r["latitude"] | 0.0f;
+    k.hit.lon = r["longitude"] | 0.0f;
+    k.score = 0;
+    k.order = out.size();
+    // stash lowercase fields for scoring in label-independent form
+    k.hit.region = lower(a1);
+    k.hit.country = lower(ctry);
+    k.hit.code = lower(r["country_code"] | "");
+    if (name.length()) out.push_back(k);
   }
+  return true;
+}
+
+bool geocode(const String& q, std::vector<GeoHit>& out, String& err) {
+  out.clear();
+  if (WiFi.status() != WL_CONNECTED) { err = "Not connected to WiFi"; return false; }
+  // "Mount Clemens, MI, USA" -> name "Mount Clemens", hints "mi", "usa"
+  String name = q;
+  std::vector<String> hints;
+  int comma = q.indexOf(',');
+  if (comma >= 0) {
+    name = q.substring(0, comma);
+    String rest = q.substring(comma + 1);
+    while (rest.length()) {
+      int c = rest.indexOf(',');
+      String h = lower(c >= 0 ? rest.substring(0, c) : rest);
+      rest = c >= 0 ? rest.substring(c + 1) : String("");
+      if (h.length()) hints.push_back(h);
+    }
+  }
+  name.trim();
+  if (name.length() < 2) { err = "Type at least 2 letters of the town name"; return false; }
+
+  std::vector<Ranked> found;
+  String e;
+  if (!searchName(urlEncode(name), found, e)) {
+    err = "Search failed: " + e;
+    return false;
+  }
+  if (found.empty() && name.indexOf(' ') >= 0) {  // retry with spaces as '+'
+    String plus = urlEncode(name);
+    plus.replace("%20", "+");
+    searchName(plus, found, e);
+  }
+  for (Ranked& k : found)
+    for (const String& h : hints) {
+      String x = expandHint(h);
+      k.score += matchScore(k.hit.region, h, x) + matchScore(k.hit.country, h, x) + (k.hit.code == h ? 2 : 0);
+    }
+  std::stable_sort(found.begin(), found.end(), [](const Ranked& a, const Ranked& b) { return a.score > b.score; });
+  for (size_t i = 0; i < found.size() && i < 5; i++) out.push_back(found[i].hit);
   return true;
 }
