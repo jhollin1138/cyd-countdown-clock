@@ -620,9 +620,21 @@ struct Net { String ssid; int rssi; bool open; };
 static std::vector<Net> nets;
 static int netOff = 0;
 
+static void wifiHold() { wifiRetryHold = millis() + 120000; }  // pause background retries
+
 static void wifiScan() {
   displayMessage("WiFi", "Scanning for networks...");
+  wifiHold();
+  // The radio can't scan while it's trying to reach the saved network, so stop that attempt first
+  if (WiFi.status() != WL_CONNECTED) {
+    WiFi.disconnect(false, false);  // keeps the saved network
+    delay(300);
+  }
   int n = WiFi.scanNetworks();
+  for (int tries = 0; n < 0 && tries < 3; tries++) {
+    delay(500);
+    n = WiFi.scanNetworks();
+  }
   nets.clear();
   for (int i = 0; i < n; i++) {
     String s = WiFi.SSID(i);
@@ -681,6 +693,7 @@ static void wifiDraw() {
 
 static void wifiConnect(const String& ssid, const String& pass) {
   displayMessage("Connecting...", ssid, "", "This can take up to 20 seconds");
+  wifiHold();
   String oldS = WiFi.SSID(), oldP = WiFi.psk();
   WiFi.begin(ssid.c_str(), pass.length() ? pass.c_str() : nullptr);
   uint32_t t0 = millis();
@@ -709,6 +722,7 @@ static void wifiAskPass(const String& ssid) {
 }
 
 static void wifiTouch(const TouchEvt& e) {
+  wifiHold();
   if (backHit(e)) { goBack(); return; }
   int maxOff = max(0, (int)nets.size() - 5);
   if (e.type == T_SWIPE_U) { netOff = min(maxOff, netOff + 5); dirty = true; return; }

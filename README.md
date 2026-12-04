@@ -40,7 +40,6 @@ Created by **jhollin1138**.
 | 8 Ω speaker, 0.5–1 W | Plugs into the 2-pin 1.25 mm **SPEAK** connector |
 | microSD card (optional) | FAT32. Holds photos and sounds if you want more than internal flash allows. |
 | 5 V supply | USB, or 5 V into **VIN/GND** on the 4-pin 1.25 mm power connector (for example a USB-C conveter, breakout, or a PD trigger board **set to 5 V**) |
-
 | DS3231 clock module (optional) | Keeps the time through power cuts and WiFi outages. See [Clock module](#clock-module-ds3231-optional). |
 
 **Case design notes**
@@ -62,15 +61,15 @@ A matching enclosure is on MakerWorld: **[CYD Countdown Clock](https://makerworl
 
 Without a clock module, the clock needs the internet to learn the time after every power-up. With a DS3231, it shows the right time immediately and keeps counting down when WiFi is down.
 
-The small "Raspberry Pi" style DS3231 module (5 pins: +, D, C, NC, −) connects to the CYD's **CN1** expansion connector (4-pin 1.25 mm: GND, IO22, IO27, 3.3V):
+The small "Raspberry Pi" style DS3231 module (5 pins: +, D, C, NC, −) connects to the CYD's **CN1** expansion connector (4-pin 1.25 mm, labeled 3.3V, IO27, IO22, GND):
 
 | Module | CYD CN1 |
 |---|---|
 | **+** | 3.3V |
 | **D** (SDA) | IO27 |
 | **C** (SCL) | IO22 |
-| **−** | GND |
 | NC | not connected |
+| **−** | GND |
 
 - Power it from **3.3 V**, not 5 V.
 - These modules use a CR1220 or rechargeable ML1220 coin cell. The larger ZS-042 board (with a CR2032 holder) has a charging circuit meant for a rechargeable LIR2032. With a regular CR2032, remove its charging diode or resistor.

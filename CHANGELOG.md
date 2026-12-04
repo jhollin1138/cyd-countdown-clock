@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.1
+- **Fixed:** Menu → WiFi found no networks when the saved network was out of range. The background reconnect attempts added in 1.5.0 kept the radio busy; they now pause while the WiFi screens are in use, and the scan is retried if it fails.
+- README: CN1 pins listed in the order printed on the board.
+
 ## 1.5.0
 - **DS3231 clock module support** (optional): wire one to the CN1 connector (IO27 = SDA, IO22 = SCL) and the clock has the right time at power-up, even without internet. It's set from internet time automatically. See the README.
 - If the saved WiFi network can't be reached, a clock with the right time (from the DS3231) keeps running and retries WiFi every 30 seconds in the background instead of showing the setup screen. Desk clock mode also opens offline.

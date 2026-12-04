@@ -8,7 +8,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 
-#define FW_VERSION "1.5.0"
+#define FW_VERSION "1.5.1"
 #define FW_NAME "Countdown Clock"
 #define FW_AUTHOR "jhollin1138"
 #define MAX_EVENTS 6
@@ -90,6 +90,7 @@ extern volatile bool needRedraw;
 extern volatile uint32_t wxUpdatedMask;
 extern volatile NetState netState;
 extern bool wifiSaved;
+extern uint32_t wifiRetryHold;  // millis() before which background WiFi retries wait (WiFi screens in use)
 extern fs::FS* imgFS;
 extern bool sdOK;
 extern std::vector<String> images;

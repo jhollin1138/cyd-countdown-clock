@@ -18,6 +18,7 @@ std::vector<String> images;
 static SPIClass sdSPI(VSPI);  // display is on HSPI, touch is bit-banged
 static WiFiManager wm;
 static bool servicesStarted = false;
+uint32_t wifiRetryHold = 0;
 bool wifiSaved = false;  // WiFi details are stored (so being offline is temporary)
 
 // Called once WiFi is connected (at boot, from the phone portal, or from the on-screen WiFi tool)
@@ -84,7 +85,8 @@ void loop() {
     wm.process();
     // Saved network unreachable (e.g. router still rebooting after an outage): keep retrying
     static uint32_t lastRetry = 0;
-    if (wifiSaved && WiFi.status() != WL_CONNECTED && millis() - lastRetry > 30000) {
+    if (wifiSaved && WiFi.status() != WL_CONNECTED && millis() - lastRetry > 30000 &&
+        (int32_t)(millis() - wifiRetryHold) >= 0) {
       lastRetry = millis();
       WiFi.begin();
     }
