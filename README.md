@@ -68,8 +68,8 @@ The small "Raspberry Pi" style DS3231 module (5 pins: +, D, C, NC, −) connects
 | **+** | 3.3V |
 | **D** (SDA) | IO27 |
 | **C** (SCL) | IO22 |
-| **−** | GND |
 | NC | not connected |
+| **−** | GND |
 
 - Power it from **3.3 V**, not 5 V.
 - These modules use a CR1220 or rechargeable ML1220 coin cell. The larger ZS-042 board (with a CR2032 holder) has a charging circuit meant for a rechargeable LIR2032. With a regular CR2032, remove its charging diode or resistor.
