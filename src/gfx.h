@@ -22,4 +22,6 @@ struct tm destTm(time_t t, int32_t off);
 void drawIcon(int x, int y, int size, int code, bool day);
 // Temperature with a drawn degree ring. align: 0 left, 1 center, 2 right; y is the top.
 int tempTxt(float v, int x, int y, int align, uint16_t col, uint8_t numFont, uint8_t unitFont, bool unit);
+// Alarm bell, about s wide and s tall, top edge at y
+void drawBell(TFT_eSPI& g, int cx, int y, int s, uint16_t c);
 void uiButton(int x, int y, int w, int h, const String& label, uint16_t bg = C_BTN, uint16_t fg = TFT_WHITE);

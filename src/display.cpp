@@ -117,6 +117,14 @@ static void moon(int cx, int cy, int r) {
   tft.fillCircle(cx + S(3), cy + S(3), S1(3), 0xBDF7);
 }
 
+void drawBell(TFT_eSPI& g, int cx, int y, int s, uint16_t c) {
+  int r = s * 3 / 8;                                   // dome
+  g.fillCircle(cx, y + r, r, c);
+  g.fillRect(cx - r, y + r, 2 * r + 1, s / 3, c);      // body
+  g.fillRect(cx - s / 2, y + r + s / 3, s + 1, max(2, s / 8), c);  // rim
+  g.fillCircle(cx, y + s - max(1, s / 10), max(1, s / 10), c);     // clapper
+}
+
 void drawIcon(int x, int y, int size, int code, bool day) {
   K = size / 48.0f;
   if (code <= 1) {
@@ -409,6 +417,7 @@ static void drawClock(time_t now) {
   spr.setFreeFont(&FreeSansBold9pt7b);
   txt(spr, hhmm(homeTm(now), false), RG_CLOCK.r.w - 6, 13, TFT_WHITE, MR_DATUM);
   if (WiFi.status() != WL_CONNECTED) spr.fillCircle(8, 13, 4, TFT_RED);
+  if (alarmAnyOn()) drawBell(spr, 20, 6, 13, TFT_WHITE);  // an alarm is set
   endRg(RG_CLOCK);
 }
 
@@ -583,6 +592,8 @@ static void portalLoop(const TouchEvt& te) {
 void displayLoop() {
   uint32_t ms = millis();
   TouchEvt te = takeTouch();
+  alarmLoop();
+  if (alarmRinging() >= 0 && te.type == T_CAL) te.type = T_NONE;  // no recalibration mid-alarm
   if (te.type == T_CAL) {
     runCalibration();
     te.type = T_NONE;
@@ -656,7 +667,7 @@ void displayLoop() {
     case T_TAP:
       if (activeIdx < 0) { uiOpen(UI_TRIPS); return; }
       if (te.y < 30 && te.x >= 196) { uiOpen(UI_HOME); return; }
-      if (te.y >= 180) { uiOpen(UI_WX); return; }
+      if (te.y >= 180) { uiOpenWeather(activeIdx); return; }
       stepEvent(1);
       break;
     default: break;

@@ -11,6 +11,8 @@ Created by **jhollin1138**.
 - **Up to 6 events**, kept in date order: shows the next one, or rotates between them. Swipe to switch.
 - **Location weather** from [Open-Meteo](https://open-meteo.com) (free, no API key): current conditions, a detail screen with feels-like, humidity, wind, UV, sunrise/sunset, and a 5-day forecast with chance of rain
 - **Local time at the location** (DST-aware)
+- **Home weather**: Menu → Weather shows your own forecast in the same detail screen. Swipe left or right to step through each event's location.
+- **Two alarms** on the desk clock, each with its own time, repeat (once, every day, weekdays or weekends), sound and snooze (5–10 minutes). Tap an alarm's bell to turn it on or off; hold it to set the alarm.
 - **Desk clock mode**: tap the time in the top-right corner for a large clock with your home weather, a 4-day forecast with chance of rain, and a countdown line for your next event. It stays on until you tap the back arrow or the clock face, even after a restart. It also appears automatically when there are no upcoming events (you can turn that off).
 - **Photo backgrounds** per event. Photos are cropped to 320×240 in your browser before upload. Each event has a **shading preset** (None, Light, Medium, Dark) for the panels behind the text.
 - **Milestone sounds and LED show** at 100, 60, 30, 14, 7, 3, 2, 1 and 0 days, plus a celebration when the countdown hits zero
@@ -36,7 +38,7 @@ Created by **jhollin1138**.
 
 | Part | Notes |
 |---|---|
-| ESP32-2432S028R | The common single micro-USB version uses the `cyd` build. The two-USB version (micro-USB + USB-C) uses `cyd2usb`. |
+| ESP32-2432S028R | Start with the `cyd` build. It works on the common single micro-USB version and on many two-USB (micro-USB + USB-C) boards. Use `cyd2usb` only if the picture is blank, garbled or has the wrong colors. |
 | 8 Ω speaker, 0.5–1 W | Plugs into the 2-pin 1.25 mm **SPEAK** connector |
 | microSD card (optional) | FAT32. Holds photos and sounds if you want more than internal flash allows. |
 | 5 V supply | USB, or 5 V into **VIN/GND** on the 4-pin 1.25 mm power connector (for example a USB-C conveter, breakout, or a PD trigger board **set to 5 V**) |
@@ -103,11 +105,32 @@ Build in VS Code with **✓ Build**. Besides the usual `.pio/build/cyd/firmware.
 |---|---|
 | Swipe left / right | Next / previous event |
 | Tap the middle | Next event |
-| Tap the weather bar | Weather detail and 5-day forecast |
+| Tap the weather bar | Weather detail and 5-day forecast for that event's location. Swipe to see your other locations. |
 | Tap the time (top right) | Desk clock mode: large clock with home weather and your next event. It stays on, even after a restart, until you tap the back arrow or the clock face. |
-| Hold 1 s | Menu: brightness, volume, mute, Events, Weather, Desk clock, WiFi, Settings, Info |
+| Hold 1 s | Menu: brightness, volume, mute, Events, Weather (your home weather first), Desk clock, WiFi, Settings, Info |
 | Hold 8 s | Re-run touch calibration |
 | Tap a celebration | Dismiss it and stop the sound |
+
+**On the desk clock**
+
+| Gesture | Action |
+|---|---|
+| Tap an alarm bell (left of the time) | Turn that alarm on or off. Orange = on, gray = off, yellow = snoozed (showing when it rings again). |
+| Hold an alarm bell | Set the alarm: time, repeat, sound, snooze length. On the minute arrows, hold to move 10 minutes at a time. |
+| Tap the weather | Full home forecast |
+| Tap the time | Back to the countdown |
+
+## Alarms
+
+Two alarms live on the desk clock and on the settings page (**Alarms** section). When one goes off:
+- The clock switches to the desk clock and lights the screen, even during quiet hours.
+- The sound repeats until you tap **Snooze** or **Stop**. Nothing else on the screen responds while it rings.
+- It plays at your normal volume, but never below 40%, and even when sound is muted.
+- If nobody answers, it stops by itself after 15 minutes.
+- A **once** alarm turns itself off after you stop it.
+- A small bell in the countdown screen's top bar shows that an alarm is set.
+
+With a [DS3231 clock module](#clock-module-ds3231-optional), alarms keep working when the internet is down.
 
 ## Sounds
 
@@ -138,7 +161,7 @@ To capture the clock's screen, go to the screen you want on the clock, then clic
 ## Troubleshooting
 
 - **Colors look negative**: tick *Invert colors* on the settings page.
-- **Picture garbled on a two-USB board**: flash the `cyd2usb` build. If red and blue are swapped, add `-DTFT_RGB_ORDER=TFT_BGR` to its build flags.
+- **Picture blank or garbled on a two-USB board**: try the `cyd2usb` build (most two-USB boards work with `cyd`). If red and blue are swapped, add `-DTFT_RGB_ORDER=TFT_BGR` to its build flags.
 - **Taps land in the wrong spot**: hold anywhere for 8 seconds, or Menu → Settings → Calibrate touch.
 - **Auto-brightness stuck at full or the sensor always reads 0**: the backlight is probably bleeding into the sensor. See the case design notes above.
 - **Auto-brightness backwards or not changing enough**: use the two *Use as…* buttons on the settings page in a bright and a dark room, then save.
@@ -151,7 +174,7 @@ To capture the clock's screen, go to the screen you want on the clock, then clic
 |---|---|
 | `src/main.cpp` | Startup, WiFi, mDNS, NTP |
 | `src/display.cpp` | Main countdown screen, event selection, milestones |
-| `src/ui.cpp` | Touch screens: menu, weather, home clock, keyboard, WiFi, events, settings, calibration |
+| `src/ui.cpp` | Touch screens: menu, weather, desk clock and alarms, keyboard, WiFi, events, settings, calibration |
 | `src/audio.cpp` | Sound playback through the built-in DAC (GPIO26 only; GPIO25 is the touch clock): RTTTL and WAV players, MP3 via minimp3 |
 | `lib/minimp3` | Public-domain MP3 decoder |
 | `src/weather.cpp` | Open-Meteo weather and place search |
@@ -159,6 +182,7 @@ To capture the clock's screen, go to the screen you want on the clock, then clic
 | `src/hw.cpp` | Backlight, light sensor, touch and gestures, RGB LED |
 | `src/config.cpp` | Settings storage and photo library |
 | `src/rtc.cpp` | Optional DS3231 clock module |
+| `src/alarm.cpp` | The two alarms: repeat rules, snooze, ringing |
 | `partitions.csv` | Flash layout with two app slots for wireless updates |
 | `scripts/versioned_bin.py` | Build step that saves `firmware/countdown-clock-<board>-v<version>.bin` |
 

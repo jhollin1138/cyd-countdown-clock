@@ -56,7 +56,7 @@ bool uiActive() { return scr != UI_NONE; }
 UiScreen uiScreen() { return scr; }
 
 // Where the back arrow goes from each screen (UI_NONE = the countdown)
-static UiScreen parentOf[UI_INFO + 1] = {};
+static UiScreen parentOf[UI_ALARM + 1] = {};
 static void openFrom(UiScreen s, UiScreen parent);
 void uiClose();
 static void goBack() {
@@ -301,6 +301,7 @@ static void menuVolume(int d) {
 
 static void tripsOpen();
 static void wifiOpen();
+static void wxOpen(int which, UiScreen parent);
 
 static void menuTouch(const TouchEvt& e) {
   if (backHit(e)) { uiClose(); return; }
@@ -321,7 +322,7 @@ static void menuTouch(const TouchEvt& e) {
       if (!hit(e, 4 + (i % 3) * 106, 124 + (i / 3) * 58, 100, 54)) continue;
       switch (i) {
         case 0: openFrom(UI_TRIPS, UI_MENU); break;
-        case 1: openFrom(UI_WX, UI_MENU); break;
+        case 1: wxOpen(-1, UI_MENU); break;
         case 2: openFrom(UI_HOME, UI_MENU); break;
         case 3: openFrom(UI_WIFI, UI_MENU); break;
         case 4: openFrom(UI_SETTINGS, UI_MENU); break;
@@ -363,8 +364,20 @@ static void infoDraw() {
   if (l2.length()) txt(tft, fit(tft, l2, 304), 10, 225, col, ML_DATUM, 0);
 }
 
-// ---------- Destination weather detail ----------
+// ---------- Weather detail: home or an event location; swipe to step through them ----------
 static int wxMin = -1;
+static int wxSel = -1;  // -1 = home location, else an event index
+
+// Locations to swipe through: home (if set), then every event with a location
+static std::vector<int> wxList() {
+  std::vector<int> v;
+  if (!isnan(cfg.homeLat)) v.push_back(-1);
+  xSemaphoreTake(dataMux, portMAX_DELAY);
+  for (int i = 0; i < (int)cfg.events.size(); i++)
+    if (!isnan(cfg.events[i].lat)) v.push_back(i);
+  xSemaphoreGive(dataMux);
+  return v;
+}
 
 static void wxRow(int y, const String& label, const String& val) {
   tft.setTextFont(2);
@@ -403,34 +416,70 @@ static void wxHeaderClock(const Wx& w) {
   txt(tft, hhmm(destTm(time(nullptr), w.utcOff), true), 314, 15, C_ACCENT, MR_DATUM, 0);
 }
 
-static bool wxSnapshot(Event& e) {
-  int idx = activeTrip();
-  if (idx < 0) return false;
+struct WxView {
+  bool any = false;      // something to show
+  bool isEvent = false;  // an event (may still have no location)
+  int idx = -1;
+  String title, evName;
+  bool hasLoc = false;
+  Wx w;
+};
+
+static WxView wxSnapshot() {
+  WxView v;
+  if (wxSel < 0) {
+    if (isnan(cfg.homeLat)) return v;
+    v.any = v.hasLoc = true;
+    v.title = cfg.homeName.length() ? cfg.homeName : String("Home");
+    xSemaphoreTake(dataMux, portMAX_DELAY);
+    v.w = homeWx;
+    xSemaphoreGive(dataMux);
+    return v;
+  }
   xSemaphoreTake(dataMux, portMAX_DELAY);
-  bool ok = idx < (int)cfg.events.size();
-  if (ok) e = cfg.events[idx];
+  if (wxSel < (int)cfg.events.size()) {
+    const Event& e = cfg.events[wxSel];
+    v.any = v.isEvent = true;
+    v.idx = wxSel;
+    v.evName = e.name;
+    v.title = e.place.length() ? e.place : e.name;
+    v.hasLoc = !isnan(e.lat);
+    v.w = e.wx;
+  }
   xSemaphoreGive(dataMux);
-  return ok;
+  return v;
+}
+
+// Position dots under the header when there's more than one location
+static void wxDots() {
+  std::vector<int> l = wxList();
+  if (l.size() < 2) return;
+  int n = l.size(), x0 = 160 - (n - 1) * 5;
+  for (int k = 0; k < n; k++) {
+    if (l[k] == wxSel) tft.fillCircle(x0 + k * 10, 34, 3, TFT_WHITE);
+    else tft.drawCircle(x0 + k * 10, 34, 2, C_DIM);
+  }
 }
 
 static void wxDraw() {
-  Event e;
+  WxView v = wxSnapshot();
   wxMin = -1;
-  if (!wxSnapshot(e)) {
+  if (!v.any) {
     header("Weather");
     tft.setFreeFont(&FreeSans9pt7b);
     txt(tft, "No event to show yet", 160, 100, C_DIM, MC_DATUM, 0);
     uiButton(70, 140, 180, 44, "Add an event", C_ACCENT, TFT_BLACK);
     return;
   }
-  header(e.place.length() ? e.place : e.name);
-  if (isnan(e.lat)) {
+  header(v.title);
+  if (!v.hasLoc) {
     tft.setFreeFont(&FreeSans9pt7b);
-    txt(tft, "No location set for " + fit(tft, e.name, 120), 160, 100, C_DIM, MC_DATUM, 0);
+    txt(tft, "No location set for " + fit(tft, v.evName, 120), 160, 100, C_DIM, MC_DATUM, 0);
     uiButton(70, 140, 180, 44, "Set location", C_ACCENT, TFT_BLACK);
     return;
   }
-  const Wx& w = e.wx;
+  wxDots();
+  const Wx& w = v.w;
   if (!w.valid) {
     tft.setFreeFont(&FreeSans9pt7b);
     txt(tft, "Loading weather...", 160, 120, C_DIM, MC_DATUM, 0);
@@ -461,20 +510,38 @@ static void wxTick() {
   struct tm t = homeTm(time(nullptr));
   if (t.tm_min == wxMin) return;
   wxMin = t.tm_min;
-  Event e;
-  if (wxSnapshot(e) && !isnan(e.lat)) wxHeaderClock(e.wx);
+  WxView v = wxSnapshot();
+  if (v.hasLoc) wxHeaderClock(v.w);
 }
+
+// Open the weather detail: -1 = home (falls back to the current event when no home is set)
+static void openFrom(UiScreen s, UiScreen parent);
+static void wxOpen(int which, UiScreen parent) {
+  if (which < 0 && isnan(cfg.homeLat)) which = activeTrip();
+  wxSel = which;
+  openFrom(UI_WX, parent);
+}
+void uiOpenWeather(int which) { wxOpen(which, UI_NONE); }
 
 static void tripEditOpen(int idx);
 
 static void wxTouch(const TouchEvt& e) {
   if (backHit(e)) { goBack(); return; }
-  if (e.type == T_SWIPE_L || e.type == T_SWIPE_R) { goBack(); return; }
+  if (e.type == T_SWIPE_L || e.type == T_SWIPE_R) {
+    std::vector<int> l = wxList();
+    if (l.size() < 2) return;
+    int k = std::find(l.begin(), l.end(), wxSel) - l.begin();
+    if (k >= (int)l.size()) k = 0;
+    else k = (k + (e.type == T_SWIPE_L ? 1 : (int)l.size() - 1)) % l.size();
+    wxSel = l[k];
+    dirty = true;
+    return;
+  }
   if (e.type != T_TAP) return;
   if (hit(e, 70, 136, 180, 52)) {
-    Event ev;
-    if (!wxSnapshot(ev)) tripEditOpen(-1);
-    else if (isnan(ev.lat)) tripEditOpen(activeTrip());
+    WxView v = wxSnapshot();
+    if (!v.any) tripEditOpen(-1);
+    else if (v.isEvent && !v.hasLoc) tripEditOpen(v.idx);
   }
 }
 
@@ -484,6 +551,7 @@ static String hmRow;           // date / next-event line as last drawn
 static bool homeAuto = false;  // opened automatically because there are no upcoming events
 static bool openingAuto = false;
 
+// The time sits right of the alarm icons (x 0-44); "88:88" in font 8 is 249 px wide
 static void homeTime(const struct tm& t) {
   char b[8];
   int h = t.tm_hour;
@@ -493,20 +561,58 @@ static void homeTime(const struct tm& t) {
     if (!h) h = 12;
     snprintf(b, sizeof b, "%d:%02d", h, t.tm_min);
   }
-  int cx = cfg.h24 ? 160 : 146;
   tft.setTextFont(8);
   tft.setTextColor(TFT_WHITE, C_BG);
-  tft.setTextDatum(MC_DATUM);
+  tft.setTextDatum(MR_DATUM);
   tft.setTextPadding(tft.textWidth("88:88"));
-  tft.drawString(b, cx, 76);
+  tft.drawString(b, cfg.h24 ? 306 : 294, 76);
   if (!cfg.h24) {
-    tft.setTextFont(4);
+    tft.setTextFont(2);
     tft.setTextColor(C_ACCENT, C_BG);
     tft.setTextDatum(ML_DATUM);
     tft.setTextPadding(tft.textWidth("PM"));
-    tft.drawString(t.tm_hour < 12 ? "AM" : "PM", 282, 98);
+    tft.drawString(t.tm_hour < 12 ? "AM" : "PM", 298, 104);
   }
   tft.setTextPadding(0);
+}
+
+// ---------- Alarm icons (left of the time) and the ringing screen ----------
+static bool ringOpened = false;  // the desk clock was opened because an alarm went off
+static const int SLOT_Y[NUM_ALARMS] = {36, 76};
+
+static void alarmSlot(int i) {
+  int y = SLOT_Y[i];
+  tft.fillRect(0, y, 44, 40, C_BG);
+  const Alarm& a = cfg.alarms[i];
+  time_t sn = alarmSnoozedUntil(i);
+  uint16_t c = alarmRinging() == i ? TFT_RED : sn ? TFT_YELLOW : a.on ? C_ACCENT : 0x4A69;
+  drawBell(tft, 22, y + 2, 17, c);
+  String t;
+  if (sn) {
+    struct tm st = homeTm(sn);
+    Alarm tmp;
+    tmp.hour = st.tm_hour;
+    tmp.minute = st.tm_min;
+    t = alarmTimeText(tmp, true);
+  } else {
+    t = alarmTimeText(a, true);
+  }
+  tft.setTextFont(2);
+  txt(tft, t, 22, y + 30, sn ? TFT_YELLOW : a.on ? TFT_WHITE : 0x7BEF, MC_DATUM, 0);
+}
+
+static void ringButtons() {
+  int i = alarmRinging();
+  if (i < 0) return;
+  tft.fillRect(0, 141, 320, 99, C_BG);
+  tft.fillRoundRect(4, 146, 200, 90, 10, C_ACCENT);
+  tft.setFreeFont(&FreeSansBold18pt7b);
+  txt(tft, "Snooze", 104, 182, TFT_BLACK, MC_DATUM, 0);
+  tft.setTextFont(2);
+  txt(tft, String(cfg.alarms[i].snooze) + " minutes", 104, 214, TFT_BLACK, MC_DATUM, 0);
+  tft.fillRoundRect(212, 146, 104, 90, 10, C_RED);
+  tft.setFreeFont(&FreeSansBold12pt7b);
+  txt(tft, "Stop", 264, 191, TFT_WHITE, MC_DATUM, 0);
 }
 
 // Date line; when an event is coming up, the date moves left and the next event shows on the right
@@ -548,10 +654,17 @@ static void homeDate(const struct tm& t, time_t now) {
 }
 
 static void homeDraw() {
-  header(cfg.homeName.length() ? cfg.homeName : String("Home"));
+  int r = alarmRinging();
+  if (r >= 0) header("Alarm  " + alarmTimeText(cfg.alarms[r], false), false);
+  else header(cfg.homeName.length() ? cfg.homeName : String("Home"));
   hmMin = -1;
   hmRow = "";
+  for (int i = 0; i < NUM_ALARMS; i++) alarmSlot(i);
   tft.drawFastHLine(8, 140, 304, C_CARD);
+  if (r >= 0) {
+    ringButtons();
+    return;
+  }
   if (isnan(cfg.homeLat)) {
     tft.setTextFont(2);
     txt(tft, "Set your home location to see local weather", 160, 160, C_DIM, MC_DATUM, 0);
@@ -601,17 +714,153 @@ static void homeLeave() {
   goBack();
 }
 
+static bool touchWasLong = false;  // the current touch was a press-and-hold
+static void alarmEditOpen(int i);
+
 static void homeTouch(const TouchEvt& e) {
+  // While an alarm rings, only the two buttons respond
+  if (alarmRinging() >= 0) {
+    if (e.type != T_TAP || e.y < 141) return;
+    if (e.x < 208) alarmSnooze();
+    else alarmStop();
+    return;
+  }
   if (backHit(e)) { homeLeave(); return; }
   if (e.type == T_SWIPE_L || e.type == T_SWIPE_R) { homeLeave(); return; }
   if (e.type != T_TAP) return;
+  for (int i = 0; i < NUM_ALARMS; i++)
+    if (hit(e, 0, SLOT_Y[i], 46, 40)) {
+      if (touchWasLong) alarmEditOpen(i);  // hold: set the alarm
+      else alarmToggle(i);                  // tap: on / off
+      return;
+    }
   if (isnan(cfg.homeLat) && hit(e, 70, 178, 180, 52)) {
     kbOpen("Home city", cfg.homeName, 40, [](bool ok, const String& t) {
       if (ok && t.length()) geoSearch(t, UI_HOME, [](const GeoHit& h) { setHome(h); go(UI_HOME); });
       else go(UI_HOME);
     });
+  } else if (e.y >= 141 && !isnan(cfg.homeLat)) {
+    wxOpen(-1, UI_HOME);  // tap the weather for the full forecast
   } else if (e.y > 32 && e.y < 136) {
     homeLeave();  // tap the clock to return to the countdown
+  }
+}
+
+void uiAlarmRing(bool start) {
+  if (start) {
+    if (scr != UI_HOME) {
+      ringOpened = true;
+      parentOf[UI_HOME] = UI_NONE;
+      homeAuto = false;
+    }
+    go(UI_HOME);
+  } else if (ringOpened) {
+    ringOpened = false;
+    uiClose();  // back to what was showing (the countdown)
+  } else {
+    dirty = true;
+  }
+}
+
+void uiAlarmChanged() {
+  if (scr == UI_HOME) for (int i = 0; i < NUM_ALARMS; i++) alarmSlot(i);
+  needRedraw = true;  // the bell in the countdown screen's top bar
+}
+
+// ---------- Alarm editor (hold an alarm icon) ----------
+static Alarm al;
+static int alIdx = 0;
+static std::vector<String> alSounds;
+
+static void alarmEditOpen(int i) {
+  alIdx = i;
+  al = cfg.alarms[i];
+  al.on = true;  // setting an alarm turns it on; switch it off here if needed
+  alSounds = builtinSounds();
+  File dir = imgFS->open(soundDir());
+  if (dir && dir.isDirectory())
+    for (File f = dir.openNextFile(); f; f = dir.openNextFile()) {
+      if (f.isDirectory()) continue;
+      String n = f.name();
+      n = n.substring(n.lastIndexOf('/') + 1);
+      String lo = n;
+      lo.toLowerCase();
+      if (lo.endsWith(".mp3") || lo.endsWith(".wav") || lo.endsWith(".rtttl")) alSounds.push_back(n);
+    }
+  openFrom(UI_ALARM, UI_HOME);
+}
+
+static void alarmValues() {
+  tft.fillRect(0, 76, 240, 38, C_BG);
+  char hb[4], mb[4];
+  if (cfg.h24) snprintf(hb, sizeof hb, "%02d", al.hour);
+  else snprintf(hb, sizeof hb, "%d", al.hour % 12 ? al.hour % 12 : 12);
+  snprintf(mb, sizeof mb, "%02d", al.minute);
+  tft.setFreeFont(&FreeSansBold18pt7b);
+  txt(tft, hb, 40, 95, TFT_WHITE, MC_DATUM, 0);
+  txt(tft, ":", 80, 93, TFT_WHITE, MC_DATUM, 0);
+  txt(tft, mb, 120, 95, TFT_WHITE, MC_DATUM, 0);
+  if (!cfg.h24) {
+    tft.setFreeFont(&FreeSansBold12pt7b);
+    txt(tft, al.hour < 12 ? "AM" : "PM", 200, 95, C_ACCENT, MC_DATUM, 0);
+  }
+  uiButton(248, 36, 68, 116, al.on ? "On" : "Off", al.on ? C_GREEN : C_BTN);
+  uiButton(4, 158, 152, 38, alarmRepeatText(al.repeat));
+  uiButton(164, 158, 152, 38, "Snooze " + String(al.snooze) + " min");
+  uiButton(4, 200, 208, 38, "Sound: " + soundLabel(al.sound));
+}
+
+static void alarmDraw() {
+  header("Alarm " + String(alIdx + 1));
+  int cols = cfg.h24 ? 2 : 3;
+  for (int c = 0; c < cols; c++) {
+    int x = c == 2 ? 164 : c * 80 + 4;
+    tft.fillRoundRect(x, 36, 72, 36, 6, C_BTN);
+    arrow(x + 36, 54, true, TFT_WHITE);
+    tft.fillRoundRect(x, 116, 72, 36, 6, C_BTN);
+    arrow(x + 36, 134, false, TFT_WHITE);
+  }
+  uiButton(220, 200, 96, 38, "Save", C_GREEN);
+  alarmValues();
+}
+
+static void alarmStep(int col, int d) {
+  if (col == 0) al.hour = (al.hour + d + 24) % 24;
+  else if (col == 1) al.minute = (al.minute + d + 60) % 60;
+  else al.hour = (al.hour + 12) % 24;  // AM / PM
+  alarmValues();
+}
+
+static void alarmTouch(const TouchEvt& e) {
+  if (backHit(e)) { audioStop(); goBack(); return; }
+  if (e.type != T_TAP) return;
+  int step = touchWasLong ? 10 : 1;  // hold a minute arrow to move 10 minutes at a time
+  if (e.x < 240 && ((e.y >= 34 && e.y < 76) || (e.y >= 114 && e.y < 156))) {
+    int col = e.x < 80 ? 0 : e.x < 160 ? 1 : (cfg.h24 ? -1 : 2);
+    if (col < 0) return;
+    if (col != 1) step = 1;
+    alarmStep(col, e.y < 76 ? step : -step);
+  } else if (hit(e, 246, 34, 74, 120)) {
+    al.on = !al.on;
+    alarmValues();
+  } else if (hit(e, 0, 156, 160, 42)) {
+    al.repeat = (al.repeat + 1) % 4;
+    alarmValues();
+  } else if (hit(e, 160, 156, 160, 42)) {
+    al.snooze = al.snooze >= 10 ? 5 : al.snooze + 1;
+    alarmValues();
+  } else if (hit(e, 0, 198, 216, 42)) {
+    if (alSounds.empty()) return;
+    int k = std::find(alSounds.begin(), alSounds.end(), al.sound) - alSounds.begin();
+    al.sound = alSounds[(k + 1) % alSounds.size()];
+    alarmValues();
+    audioPlay(al.sound);  // preview
+  } else if (hit(e, 216, 198, 104, 42)) {
+    audioStop();
+    cfg.alarms[alIdx] = al;
+    alarmEdited(alIdx);
+    saveConfig();
+    goBack();
   }
 }
 
@@ -1261,7 +1510,8 @@ void uiLoop(const TouchEvt& in) {
     volSaveAt = 0;
     saveConfig();
   }
-  if (e.type == T_LONG) e.type = T_TAP;  // inside the UI, a long press is just a press
+  touchWasLong = e.type == T_LONG;
+  if (e.type == T_LONG) e.type = T_TAP;  // inside the UI, a long press is just a press (some screens check touchWasLong)
   if (e.type != T_NONE) lastAct = millis();
   if (scr != UI_HOME && millis() - lastAct > UI_TIMEOUT_MS) {
     uiClose();
@@ -1272,8 +1522,8 @@ void uiLoop(const TouchEvt& in) {
     uint32_t m = wxUpdatedMask;
     wxUpdatedMask = 0;
     xSemaphoreGive(dataMux);
-    int idx = activeTrip();
-    if ((scr == UI_HOME && (m & (1u << HOME_BIT))) || (scr == UI_WX && idx >= 0 && (m & (1u << idx)))) dirty = true;
+    int bit = scr == UI_HOME || wxSel < 0 ? HOME_BIT : wxSel;
+    if (m & (1u << bit)) dirty = true;
   }
   if (dirty) {
     dirty = false;
@@ -1289,6 +1539,7 @@ void uiLoop(const TouchEvt& in) {
       case UI_GEO: geoDraw(); break;
       case UI_KB: kbDraw(); break;
       case UI_INFO: infoDraw(); break;
+      case UI_ALARM: alarmDraw(); break;
       default: break;
     }
   }
@@ -1307,6 +1558,7 @@ void uiLoop(const TouchEvt& in) {
     case UI_GEO: geoTouch(e); break;
     case UI_KB: kbTouch(e); break;
     case UI_INFO: if (backHit(e) || e.type == T_TAP) goBack(); break;
+    case UI_ALARM: alarmTouch(e); break;
     default: break;
   }
 }

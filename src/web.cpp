@@ -103,6 +103,9 @@ static void handleSave() {
   bool dispChanged = nc.invert != cfg.invert || nc.flip != cfg.flip;
   // Touch calibration and desk clock state live on the clock itself; never take them from the web page
   nc.deskOn = cfg.deskOn;
+  // A settings page from before 1.6.0 has no alarms: keep the clock's own instead of resetting them
+  if (server.arg("plain").indexOf("\"alarms\"") < 0)
+    for (int i = 0; i < NUM_ALARMS; i++) nc.alarms[i] = cfg.alarms[i];
   nc.calSet = cfg.calSet;
   nc.calSwap = cfg.calSwap;
   nc.calX0 = cfg.calX0;
@@ -301,6 +304,8 @@ static void handleSoundDelete() {
   bool ch = false;
   if (cfg.soundMile == n) { cfg.soundMile = Config().soundMile; ch = true; }
   if (cfg.soundArr == n) { cfg.soundArr = Config().soundArr; ch = true; }
+  for (Alarm& a : cfg.alarms)
+    if (a.sound == n) { a.sound = Alarm().sound; ch = true; }
   if (ch) saveConfig();
   server.send(200, "application/json", "{\"ok\":true}");
 }

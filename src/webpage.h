@@ -6,7 +6,7 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Countdown Clock</title>
 <style>
-:root{--bg:#0f172a;--card:#1e293b;--fg:#e2e8f0;--mut:#94a3b8;--acc:#f59e0b;--bd:#334155;--in:#0b1220}
+:root{color-scheme:dark;--bg:#0f172a;--card:#1e293b;--fg:#e2e8f0;--mut:#94a3b8;--acc:#f59e0b;--bd:#334155;--in:#0b1220}
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--fg)}
 header{padding:16px;background:linear-gradient(90deg,#0ea5e9,#f59e0b);color:#0f172a}
 h1{margin:0;font-size:20px}#st{font-size:13px;margin-top:4px}
@@ -15,7 +15,7 @@ section{background:var(--card);border:1px solid var(--bd);border-radius:12px;pad
 h2{margin:0 0 8px;font-size:16px;color:var(--acc)}
 label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
 input,select{width:100%;padding:9px;border-radius:8px;border:1px solid var(--bd);background:var(--in);color:var(--fg);font-size:15px}
-input[type=checkbox]{width:18px;height:18px}input[type=range]{padding:0}
+input[type=checkbox]{width:18px;height:18px}::-webkit-calendar-picker-indicator{cursor:pointer;opacity:.9}input[type=range]{padding:0}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .ev{border:1px solid var(--bd);border-radius:10px;padding:10px 12px;margin:10px 0}
 button{background:var(--acc);color:#111;border:0;border-radius:8px;padding:9px 14px;font-weight:600;font-size:14px;cursor:pointer}
@@ -52,7 +52,11 @@ progress{width:100%;height:16px;margin-top:8px}
 <div class="chk"><input type="checkbox" id="deskWhenEmpty"><span>Show the desk clock when there are no upcoming events</span></div>
 <div class="row"><div><label>With several events</label><select id="mode"><option value="nearest">Show the next event</option><option value="rotate">Rotate between events</option></select></div>
 <div><label>Rotate every (seconds)</label><input type="number" id="rotateSec" min="5" max="3600"></div></div>
-<p class="mut">On the clock: swipe or tap to switch events &middot; tap the weather for the 5-day forecast &middot; tap the time (top right) for desk clock mode, which stays on, even after a restart, until you tap back &middot; hold 1 second for the menu (brightness, volume, events, WiFi, settings) &middot; hold 8 seconds to recalibrate touch.</p></section>
+<p class="mut">On the clock: swipe or tap to switch events &middot; tap the weather for the 5-day forecast &middot; tap the time (top right) for desk clock mode, which stays on, even after a restart, until you tap back &middot; Menu &rarr; Weather shows your home weather; swipe for each event's location &middot; hold 1 second for the menu (brightness, volume, events, WiFi, settings) &middot; hold 8 seconds to recalibrate touch.</p></section>
+
+<section><h2>Alarms</h2>
+<p class="mut">On the desk clock, tap an alarm's bell (left of the time) to turn it on or off, or hold it to change the alarm. Alarms sound during quiet hours and when sound is muted, at no less than 40% volume, and light the screen. They give up after 15 minutes.</p>
+<div id="alarms"></div></section>
 
 <section><h2>Display</h2>
 <div class="chk"><input type="checkbox" id="autoBright"><span>Auto-brightness from the light sensor</span></div>
@@ -121,7 +125,7 @@ function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&l
 function fill(){
   $('tzsel').innerHTML=TZ.map(t=>`<option value="${t[1]}">${t[0]}</option>`).join('');
   $('tzsel').onchange=function(){if(this.value)$('tz').value=this.value};
-  sndOpts();
+  renderAlarms();sndOpts();
   F.forEach(k=>{const e=$(k);if(e.type=='checkbox')e.checked=!!C[k];else if(k=='metric')e.value=C[k]?'1':'0';else e.value=C[k]??''});
   $('tzsel').value=TZ.some(t=>t[1]==C.tz)?C.tz:'';$('mbv').textContent=C.manualBright;$('volv').textContent=C.volume+'%';$('qh').value=C.homeName||'';showH();renderEvs()}
 function showH(){$('llh').innerHTML=C.homeLat!=null?'&#127968; '+(+C.homeLat).toFixed(3)+', '+(+C.homeLon).toFixed(3):'Not set'}
@@ -139,7 +143,17 @@ async function geoH(){const q=$('qh').value.trim();if(!q)return;
   s.innerHTML='<option value="">Choose a match&hellip;</option>'+GR.h.map((g,k)=>`<option value="${k}">${esc([g.name,g.admin1,g.country].filter(Boolean).join(', '))}</option>`).join('');s.style.display='block'}
   catch(e){toast('Search needs internet access from this device',1)}}
 function pickH(k){if(k==='')return;const g=GR.h[k];C.homeName=[g.name,g.admin1].filter(Boolean).join(', ');C.homeLat=g.latitude;C.homeLon=g.longitude;$('qh').value=C.homeName;$('gh').style.display='none';showH()}
-function gather(){F.forEach(k=>{const e=$(k);if(e.type=='checkbox')C[k]=e.checked;else if(k=='metric')C[k]=e.value=='1';else if(e.type=='number'||e.type=='range')C[k]=+e.value;else C[k]=e.value})}
+const REP=['Once','Every day','Weekdays','Weekends'];
+let ALD=false;  // alarms changed on this page since it loaded or last saved
+function renderAlarms(){if(!Array.isArray(C.alarms))C.alarms=[];while(C.alarms.length<2)C.alarms.push({on:false,time:'07:00',repeat:2,sound:'builtin:chime',snooze:9});
+  ALD=false;$('alarms').onchange=$('alarms').oninput=()=>{ALD=true};
+  $('alarms').innerHTML=C.alarms.slice(0,2).map((a,i)=>`<div style="margin-top:${i?14:0}px"><div class="chk"><input type="checkbox" id="aon${i}"${a.on?' checked':''}><span><b>Alarm ${i+1}</b></span></div>
+<div class="row"><div><label>Time</label><input type="time" id="at${i}" value="${esc(a.time||'07:00')}"></div>
+<div><label>Repeat</label><select id="ar${i}">${REP.map((n,k)=>`<option value="${k}"${k==(a.repeat??2)?' selected':''}>${n}</option>`).join('')}</select></div>
+<div><label>Sound</label><div style="display:flex;gap:6px"><select id="as${i}"></select><button class="sec" onclick="play($('as${i}').value)">&#9654;</button></div></div>
+<div><label>Snooze</label><select id="az${i}">${[5,6,7,8,9,10].map(m=>`<option value="${m}"${m==(a.snooze??9)?' selected':''}>${m} minutes</option>`).join('')}</select></div></div></div>`).join('')}
+function gatherAlarms(){if(!$('aon0'))return;C.alarms=[0,1].map(i=>({on:$('aon'+i).checked,time:$('at'+i).value||'07:00',repeat:+$('ar'+i).value,sound:$('as'+i).value||'builtin:chime',snooze:+$('az'+i).value}))}
+function gather(){gatherAlarms();F.forEach(k=>{const e=$(k);if(e.type=='checkbox')C[k]=e.checked;else if(k=='metric')C[k]=e.value=='1';else if(e.type=='number'||e.type=='range')C[k]=+e.value;else C[k]=e.value})}
 function imgOpts(sel){let o=`<option value="">Built-in sunset</option>`;IM.forEach(n=>o+=`<option${sel==n?' selected':''}>${esc(n)}</option>`);
   if(sel&&!IM.includes(sel))o+=`<option value="${esc(sel)}" selected>${esc(sel)} (missing - upload it again)</option>`;return o}
 const SHADES=['None','Light','Medium','Dark'];
@@ -181,8 +195,10 @@ async function shot(){$('shs').textContent='Capturing…';
     $('shp').style.display='block';$('shs').textContent=''}catch(e){$('shs').textContent='';toast('Screenshot failed',1)}}
 function sndLabel(id){const b=SB.find(x=>x.id==id);return b?b.label:id.replace(/\.[^.]*$/,'')}
 function sndOpts(){const all=SB.map(b=>b.id).concat(SF.map(f=>f.name));
-  ['soundMile','soundArr'].forEach(k=>{const cur=C[k];let ids=all.slice();if(cur&&!ids.includes(cur))ids.push(cur);
-    $(k).innerHTML=ids.map(id=>`<option value="${esc(id)}">${esc(sndLabel(id))}</option>`).join('');$(k).value=cur||''})}
+  const opts=(el,cur)=>{if(!el)return;let ids=all.slice();if(cur&&!ids.includes(cur))ids.push(cur);
+    el.innerHTML=ids.map(id=>`<option value="${esc(id)}">${esc(sndLabel(id))}</option>`).join('');el.value=cur||''};
+  ['soundMile','soundArr'].forEach(k=>opts($(k),C[k]));
+  (C.alarms||[]).slice(0,2).forEach((a,i)=>opts($('as'+i),a.sound))}
 async function loadSnds(){try{const r=await(await fetch('/api/sounds')).json();SB=r.builtins||[];SF=r.files||[];
   $('sstor').textContent=`${r.storage}, ${Math.floor(r.free/1024)} KB free`;
   $('snds').innerHTML=SB.map(b=>`<div class="snd"><span>${esc(b.label)}</span><button class="sec" data-n="${esc(b.id)}" onclick="play(this.dataset.n)">&#9654; Play</button></div>`).join('')+
@@ -191,7 +207,8 @@ async function loadSnds(){try{const r=await(await fetch('/api/sounds')).json();S
 function play(n){post('/api/sound/play?name='+encodeURIComponent(n)+'&vol='+$('volume').value)}
 function preview(){play($('soundMile').value)}
 async function delSnd(n){if(!confirm('Delete '+n+'?'))return;await post('/api/sound/delete?name='+encodeURIComponent(n));
-  ['soundMile','soundArr'].forEach(k=>{if(C[k]==n)C[k]=k=='soundMile'?'builtin:chime':'builtin:fanfare'});await loadSnds()}
+  gatherAlarms();['soundMile','soundArr'].forEach(k=>{if(C[k]==n)C[k]=k=='soundMile'?'builtin:chime':'builtin:fanfare'});
+  (C.alarms||[]).forEach(a=>{if(a.sound==n)a.sound='builtin:chime'});await loadSnds()}
 $('sfile').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('sup').textContent='Uploading '+f.name+'…';
   try{const fd=new FormData();fd.append('f',f,f.name);const r=await fetch('/api/sound/upload',{method:'POST',body:fd});if(!r.ok)throw await r.text();toast('Sound added')}catch(x){toast(f.name+': '+x,1)}
   $('sup').textContent='';e.target.value='';await loadSnds()};
@@ -216,7 +233,9 @@ async function status(){try{const s=await(await fetch('/api/status')).json();ldr
   $('fwv').textContent='v'+s.fw;
   $('sys').innerHTML=`Firmware ${esc(s.fw)} &middot; IP ${esc(s.ip)} &middot; WiFi ${esc(s.ssid)} (${s.rssi} dBm) &middot; Free memory ${Math.floor(s.heap/1024)} KB (largest block ${Math.floor(s.maxBlock/1024)} KB) &middot; Up ${Math.floor(s.up/3600)}h ${Math.floor(s.up%3600/60)}m<br>Weather: ${esc(s.wx)}<br>Clock module (DS3231): ${esc(s.rtc)}<br>Last restart: ${esc(s.restart)} &middot; <a href="/api/restarts" target="_blank" style="color:var(--acc)">Restart log</a>`}catch(e){$('st').textContent='Clock not reachable'}}
 async function save(){gather();for(const e of C.events){if(!e.target)return toast('Set a date and time for "'+e.name+'"',1)}
+  // Alarms may have been changed on the clock since this page loaded: keep those unless changed here
+  if(!ALD){try{const f=await(await fetch('/api/config')).json();if(Array.isArray(f.alarms))C.alarms=f.alarms}catch(e){}}
   try{const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(C)});if(!r.ok)return toast(await r.text(),1);toast('Saved');
-    C=await(await fetch('/api/config')).json();C.events=C.events||[];renderEvs()}catch(e){toast('Clock not reachable',1)}}
+    C=await(await fetch('/api/config')).json();C.events=C.events||[];renderEvs();renderAlarms();sndOpts()}catch(e){toast('Clock not reachable',1)}}
 (async()=>{try{await loadImgs();await loadSnds();C=await(await fetch('/api/config')).json();C.events=C.events||[];fill()}catch(e){toast('Could not load settings',1)}status();setInterval(status,2000)})();
 </script></body></html>)HTML";

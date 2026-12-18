@@ -8,13 +8,14 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 
-#define FW_VERSION "1.5.1"
+#define FW_VERSION "1.6.0"
 #define FW_NAME "Countdown Clock"
 #define FW_AUTHOR "jhollin1138"
 #define MAX_EVENTS 6
 #define MAX_IMAGES 80
 #define WX_DAYS 5
 #define HOME_BIT 31
+#define NUM_ALARMS 2
 #define HOSTNAME "countdown"
 #define AP_NAME "Countdown-Setup"
 
@@ -44,6 +45,15 @@ struct Event {
   int ms = 9999;        // day-bucket at last milestone check (persisted)
   time_t epoch = 0;     // computed from target
   Wx wx;                // written by the weather task under dataMux
+};
+
+// Alarm clock. repeat: 0 once, 1 every day, 2 weekdays, 3 weekends
+struct Alarm {
+  bool on = false;
+  int hour = 7, minute = 0;
+  int repeat = 2;
+  String sound = "builtin:chime";
+  int snooze = 9;  // minutes, 5-10
 };
 
 struct Config {
@@ -76,6 +86,7 @@ struct Config {
   // Touch calibration: raw reading at screen edge 0 and at 320 (x) / 240 (y)
   bool calSet = false, calSwap = false;
   int calX0 = 200, calX1 = 3700, calY0 = 240, calY1 = 3800;
+  Alarm alarms[NUM_ALARMS];
   std::vector<Event> events;
 };
 
@@ -159,7 +170,7 @@ void showTrip(int idx);
 
 // ui.cpp
 enum UiScreen { UI_NONE, UI_MENU, UI_WX, UI_HOME, UI_SETTINGS, UI_WIFI, UI_TRIPS, UI_TRIP,
-                UI_DATE, UI_GEO, UI_KB, UI_INFO };
+                UI_DATE, UI_GEO, UI_KB, UI_INFO, UI_ALARM };
 void uiOpen(UiScreen s);
 void uiOpenDeskAuto();  // desk clock shown because there are no upcoming events
 void uiClose();
@@ -167,6 +178,9 @@ bool uiActive();
 UiScreen uiScreen();
 void uiLoop(const TouchEvt& e);
 bool runCalibration();
+void uiOpenWeather(int which);  // -1 = home location, else an event index
+void uiAlarmRing(bool start);   // alarm.cpp: an alarm started or finished ringing
+void uiAlarmChanged();          // alarm state changed (snooze, toggle): redraw what shows it
 
 // weather.cpp
 struct GeoHit { String label, shortName; float lat, lon; String region, country, code; };
@@ -174,6 +188,18 @@ void weatherBegin();
 const char* wxText(int code);
 bool geocode(const String& q, std::vector<GeoHit>& out, String& err);
 String weatherStatus();  // "OK at 8:15 PM via HTTP" or the last error
+
+// alarm.cpp
+void alarmLoop();
+int alarmRinging();               // alarm index that is ringing, or -1
+void alarmSnooze();
+void alarmStop();
+void alarmToggle(int i);          // on/off from the desk clock
+void alarmEdited(int i);          // settings changed: forget any snooze
+time_t alarmSnoozedUntil(int i);  // 0 when not snoozed
+bool alarmAnyOn();
+String alarmTimeText(const Alarm& a, bool shortForm);  // "6:30 AM" / "6:30a" / "06:30"
+const char* alarmRepeatText(int repeat);
 
 // rtc.cpp (optional DS3231 module)
 void rtcBegin();

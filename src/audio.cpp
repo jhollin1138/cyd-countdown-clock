@@ -327,7 +327,9 @@ class DacOut {
   }
 
   void setVolume() {
-    float v = constrain(cfg.volume, 0, 100) / 100.0f;
+    // An alarm plays at the normal volume, but never so low that it can't wake anyone
+    int vol = alarmRinging() >= 0 ? max(cfg.volume, 40) : cfg.volume;
+    float v = constrain(vol, 0, 100) / 100.0f;
     level = powf(v, 1.6f);  // perceptual curve: more control at the quiet end
   }
 

@@ -104,6 +104,23 @@ bool configFromJson(const String& in, Config& c, String& err) {
   c.calY1 = jint(d["calY1"], c.calY1, -30000, 30000);
   if (c.calX0 == c.calX1 || c.calY0 == c.calY1) c.calSet = false;
 
+  int ai = 0;
+  for (JsonObjectConst o : d["alarms"].as<JsonArrayConst>()) {
+    if (ai >= NUM_ALARMS) break;
+    Alarm& a = c.alarms[ai++];
+    a.on = jbool(o["on"], false);
+    int h = 7, m = 0;
+    String t = jstr(o["time"], "07:00");
+    if (sscanf(t.c_str(), "%d:%d", &h, &m) == 2 && h >= 0 && h < 24 && m >= 0 && m < 60) {
+      a.hour = h;
+      a.minute = m;
+    }
+    a.repeat = jint(o["repeat"], 2, 0, 3);
+    a.sound = jstr(o["sound"], a.sound);
+    if (!a.sound.length()) a.sound = Alarm().sound;
+    a.snooze = jint(o["snooze"], 9, 5, 10);
+  }
+
   for (JsonObjectConst o : d["events"].as<JsonArrayConst>()) {
     if (c.events.size() >= MAX_EVENTS) break;
     Event ev;
@@ -161,6 +178,17 @@ String configToJson() {
   d["calX1"] = cfg.calX1;
   d["calY0"] = cfg.calY0;
   d["calY1"] = cfg.calY1;
+  JsonArray al = d["alarms"].to<JsonArray>();
+  for (const Alarm& x : cfg.alarms) {
+    JsonObject o = al.add<JsonObject>();
+    char t[6];
+    snprintf(t, sizeof t, "%02d:%02d", x.hour, x.minute);
+    o["on"] = x.on;
+    o["time"] = t;
+    o["repeat"] = x.repeat;
+    o["sound"] = x.sound;
+    o["snooze"] = x.snooze;
+  }
   JsonArray a = d["events"].to<JsonArray>();
   for (const Event& e : cfg.events) {
     JsonObject o = a.add<JsonObject>();

@@ -48,7 +48,8 @@ bool inQuietHours() {
   return a < b ? (now >= a && now < b) : (now >= a || now < b);
 }
 
-bool quietActive() { return inQuietHours() && (int32_t)(millis() - wakeUntil) >= 0; }
+// An alarm going off lights the screen, even during quiet hours
+bool quietActive() { return alarmRinging() < 0 && inQuietHours() && (int32_t)(millis() - wakeUntil) >= 0; }
 
 static void backlightLoop() {
   static uint32_t last = 0, lastLdr = 0;
@@ -62,7 +63,9 @@ static void backlightLoop() {
   last = ms;
 
   int target;
-  if (quietActive()) {
+  if (alarmRinging() >= 0) {
+    target = max(cfg.maxBright, 160);
+  } else if (quietActive()) {
     target = cfg.quietLevel;
   } else if (cfg.autoBright) {
     float span = float(cfg.ldrBright - cfg.ldrDark);

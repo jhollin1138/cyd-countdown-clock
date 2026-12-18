@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.6.0
+- **Two alarms** on the desk clock: tap an alarm's bell (left of the time) to turn it on or off, hold it to set the time, repeat (once, every day, weekdays, weekends), sound and snooze length (5–10 minutes). Also on the settings page.
+  - When an alarm goes off, the clock switches to the desk clock with large **Snooze** and **Stop** buttons, and lights the screen even during quiet hours.
+  - The sound repeats until stopped, plays even when muted (at no less than 40% volume), and gives up after 15 minutes.
+  - A bell in the countdown screen's top bar shows that an alarm is set.
+  - Saving the settings page keeps alarms changed on the clock since the page was opened (unless you changed alarms on the page), and a page from an older version can't reset them.
+- **Home weather:** Menu → Weather now opens your home forecast. Swipe left or right to step through each event's location. Tapping the weather on the desk clock opens the full home forecast; tapping the weather bar on the countdown still opens that event's weather.
+- Settings page: the calendar and clock icons in date and time fields are now visible on the dark background.
+- README: start with the `cyd` build on two-USB boards (most work with it); CN1 pins listed in the order printed on the board.
+
 ## 1.5.1
 - **Fixed:** Menu → WiFi found no networks when the saved network was out of range. The background reconnect attempts added in 1.5.0 kept the radio busy; they now pause while the WiFi screens are in use, and the scan is retried if it fails.
 - README: CN1 pins listed in the order printed on the board.
