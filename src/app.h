@@ -8,7 +8,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 
-#define FW_VERSION "1.6.0"
+#define FW_VERSION "1.7.0"
 #define FW_NAME "Countdown Clock"
 #define FW_AUTHOR "jhollin1138"
 #define MAX_EVENTS 6
@@ -16,7 +16,8 @@
 #define WX_DAYS 5
 #define HOME_BIT 31
 #define NUM_ALARMS 2
-#define HOSTNAME "countdown"
+#define HOSTNAME "countdown"  // default clock name; each clock can have its own (cfg.host)
+#define HOST_MAX 20
 #define AP_NAME "Countdown-Setup"
 
 // Weather for one location (destination or home)
@@ -41,7 +42,9 @@ struct Event {
   String place;         // display name of destination
   float lat = NAN, lon = NAN;
   String img;           // "" = built-in sunset, else photo filename
-  int shade = 1;        // text panel shading: 0 none, 1 light, 2 medium, 3 dark
+  int shade = 1;        // shading behind the countdown: 0 none, 1 light, 2 medium, 3 dark
+  String snd;           // celebration sound; empty = the default (cfg.soundArr)
+  int bands = 1;        // shading of the top (title, time) and bottom (weather) bands: same, plus 4 black
   int ms = 9999;        // day-bucket at last milestone check (persisted)
   time_t epoch = 0;     // computed from target
   Wx wx;                // written by the weather task under dataMux
@@ -58,6 +61,7 @@ struct Alarm {
 
 struct Config {
   String tz = "EST5EDT,M3.2.0,M11.1.0";
+  String host = HOSTNAME;    // name on the network: http://<host>.local
   bool metric = false;
   bool h24 = false;
   bool invert = false;
@@ -149,10 +153,11 @@ void audioBegin();
 void audioPlay(const String& name);   // "builtin:..." or a file in soundDir()
 void audioStop();
 bool audioPlaying();
-void audioEvent(int which, bool force);  // 0 milestone, 1 arrival
+void audioEvent(int which, bool force, const String& own = "");  // 0 milestone, 1 arrival (own = the event's sound)
 const char* soundDir();
 String soundLabel(const String& id);
 std::vector<String> builtinSounds();
+std::vector<String> allSounds();  // built-in, then uploaded files
 
 // display.cpp
 void displayBegin();
@@ -188,6 +193,11 @@ void weatherBegin();
 const char* wxText(int code);
 bool geocode(const String& q, std::vector<GeoHit>& out, String& err);
 String weatherStatus();  // "OK at 8:15 PM via HTTP" or the last error
+
+// Clock name on the network
+String cleanHost(const String& in);  // letters, digits and dashes only; the default if nothing is left
+String webAddr();                    // "http://<host>.local"
+void hostChanged();                  // main.cpp: announce a new cfg.host
 
 // alarm.cpp
 void alarmLoop();

@@ -42,6 +42,7 @@ progress{width:100%;height:16px;margin-top:8px}
 <div id="up" class="mut"></div><div class="imgs" id="imgs"></div></section>
 
 <section><h2>Clock</h2>
+<label>Clock name (this page's address is <b>name.local</b>; give each clock its own)</label><input id="host" maxlength="20" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="countdown">
 <div class="row"><div><label>Home time zone</label><select id="tzsel"></select><input id="tz" style="margin-top:6px" placeholder="POSIX TZ string"></div>
 <div><label>Units</label><select id="metric"><option value="0">&deg;F, mph</option><option value="1">&deg;C, km/h</option></select></div></div>
 <label>Home location (weather on the desk clock)</label>
@@ -80,7 +81,7 @@ progress{width:100%;height:16px;margin-top:8px}
 <div class="chk"><input type="checkbox" id="sound"><span>Sound on</span></div>
 <label>Volume: <b id="volv"></b></label><input type="range" id="volume" min="0" max="100" step="5" oninput="$('volv').textContent=this.value+'%'" onchange="preview()">
 <div class="row"><div><label>Milestone sound</label><select id="soundMile"></select></div>
-<div><label>Celebration sound</label><select id="soundArr"></select></div></div>
+<div><label>Default celebration sound (each event can have its own)</label><select id="soundArr"></select></div></div>
 <div class="chk"><input type="checkbox" id="led"><span>RGB LED effects</span></div>
 <p><button class="sec" onclick="post('/api/test?w=0')">Test milestone</button> <button class="sec" onclick="post('/api/test?w=1')">Test celebration</button> <button class="sec" onclick="post('/api/sound/stop')">Stop sound</button></p>
 <h2 style="margin-top:18px">Sound library</h2>
@@ -98,7 +99,7 @@ progress{width:100%;height:16px;margin-top:8px}
 <label>Restore from a backup file</label><input type="file" id="rfile"></section>
 
 <section><h2>Firmware update</h2>
-<p class="mut">Installed: <b id="fwv">&ndash;</b>. After building in VS Code, choose the versioned file in the project's <code>firmware</code> folder (e.g. <code>countdown-clock-cyd-v1.3.0.bin</code>), or a release download. Your settings, photos and sounds are kept.</p>
+<p class="mut">Installed: <b id="fwv">&ndash;</b>. After building in VS Code, choose the versioned file in the project's <code>firmware</code> folder (e.g. <code>countdown-clock-cyd-v1.7.0.bin</code>), or a release download. Your settings, photos and sounds are kept.</p>
 <input type="file" id="fw" accept=".bin"><progress id="fwp" max="100" value="0" style="display:none"></progress><div id="fws" class="mut"></div>
 <p style="text-align:right;margin:6px 0 0"><button onclick="flash()">Install update</button></p></section>
 
@@ -117,7 +118,7 @@ progress{width:100%;height:16px;margin-top:8px}
 const $=id=>document.getElementById(id);
 let C={events:[]},IM=[],ldrNow=0,GR={};
 const TZ=[["US Eastern","EST5EDT,M3.2.0,M11.1.0"],["US Central","CST6CDT,M3.2.0,M11.1.0"],["US Mountain","MST7MDT,M3.2.0,M11.1.0"],["Arizona","MST7"],["US Pacific","PST8PDT,M3.2.0,M11.1.0"],["Alaska","AKST9AKDT,M3.2.0,M11.1.0"],["Hawaii","HST10"],["UK / Ireland","GMT0BST,M3.5.0/1,M10.5.0"],["Central Europe","CET-1CEST,M3.5.0,M10.5.0/3"],["Custom (type below)",""]];
-const F=['tz','metric','h24','deskWhenEmpty','mode','rotateSec','autoBright','manualBright','minBright','maxBright','ldrBright','ldrDark','invert','flip','quietOn','quietStart','quietEnd','quietLevel','sound','volume','soundMile','soundArr','led'];
+const F=['host','tz','metric','h24','deskWhenEmpty','mode','rotateSec','autoBright','manualBright','minBright','maxBright','ldrBright','ldrDark','invert','flip','quietOn','quietStart','quietEnd','quietLevel','sound','volume','soundMile','soundArr','led'];
 let SB=[],SF=[];
 function toast(m,bad){const t=$('toast');t.textContent=m;t.style.background=bad?'#b91c1c':'#16a34a';t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',2800)}
 async function post(u){try{const r=await fetch(u,{method:'POST'});r.ok?toast('Done'):toast(await r.text(),1)}catch(e){toast('Clock not reachable',1)}}
@@ -127,7 +128,7 @@ function fill(){
   $('tzsel').onchange=function(){if(this.value)$('tz').value=this.value};
   renderAlarms();sndOpts();
   F.forEach(k=>{const e=$(k);if(e.type=='checkbox')e.checked=!!C[k];else if(k=='metric')e.value=C[k]?'1':'0';else e.value=C[k]??''});
-  $('tzsel').value=TZ.some(t=>t[1]==C.tz)?C.tz:'';$('mbv').textContent=C.manualBright;$('volv').textContent=C.volume+'%';$('qh').value=C.homeName||'';showH();renderEvs()}
+  $('tzsel').value=TZ.some(t=>t[1]==C.tz)?C.tz:'';$('mbv').textContent=C.manualBright;$('volv').textContent=C.volume+'%';$('qh').value=C.homeName||'';document.title=(C.host||'countdown')+' - Countdown Clock';showH();renderEvs()}
 function showH(){$('llh').innerHTML=C.homeLat!=null?'&#127968; '+(+C.homeLat).toFixed(3)+', '+(+C.homeLon).toFixed(3):'Not set'}
 // Place search: Open-Meteo matches the town name only, so "Mount Clemens, MI, USA" is split into the
 // name and hints ("mi", "usa") that rank the results (state abbreviations understood).
@@ -156,8 +157,10 @@ function gatherAlarms(){if(!$('aon0'))return;C.alarms=[0,1].map(i=>({on:$('aon'+
 function gather(){gatherAlarms();F.forEach(k=>{const e=$(k);if(e.type=='checkbox')C[k]=e.checked;else if(k=='metric')C[k]=e.value=='1';else if(e.type=='number'||e.type=='range')C[k]=+e.value;else C[k]=e.value})}
 function imgOpts(sel){let o=`<option value="">Built-in sunset</option>`;IM.forEach(n=>o+=`<option${sel==n?' selected':''}>${esc(n)}</option>`);
   if(sel&&!IM.includes(sel))o+=`<option value="${esc(sel)}" selected>${esc(sel)} (missing - upload it again)</option>`;return o}
-const SHADES=['None','Light','Medium','Dark'];
-function shadeOpts(v){v=v??1;return SHADES.map((n,k)=>`<option value="${k}"${k==v?' selected':''}>${n}</option>`).join('')}
+const SHADES=['None','Light','Medium','Dark','Black'];
+function shadeOpts(v,n){v=v??1;return SHADES.slice(0,n).map((n,k)=>`<option value="${k}"${k==v?' selected':''}>${n}</option>`).join('')}
+function evSnd(cur){cur=cur||'';const ids=SB.map(b=>b.id).concat(SF.map(f=>f.name));if(cur&&!ids.includes(cur))ids.push(cur);
+  return `<option value="">Default (set under Sound)</option>`+ids.map(id=>`<option value="${esc(id)}"${id==cur?' selected':''}>${esc(sndLabel(id))}</option>`).join('')}
 function renderEvs(){
   $('evs').innerHTML=C.events.map((e,i)=>`<div class="ev"><div class="row">
 <div><label>Event name</label><input value="${esc(e.name)}" maxlength="32" onchange="C.events[${i}].name=this.value"></div>
@@ -167,9 +170,11 @@ function renderEvs(){
 <select id="g${i}" style="display:none;margin-top:6px" onchange="pick(${i},this.value)"></select>
 <div class="mut" id="ll${i}" style="margin-top:4px">${e.lat!=null?'&#128205; '+(+e.lat).toFixed(3)+', '+(+e.lon).toFixed(3):'No location set yet'}</div>
 <div class="row"><div><label>Background</label><select onchange="C.events[${i}].img=this.value">${imgOpts(e.img)}</select></div>
-<div><label>Shading behind the text</label><select onchange="C.events[${i}].shade=+this.value">${shadeOpts(e.shade)}</select></div></div>
+<div><label>Celebration sound</label><div style="display:flex;gap:6px"><select onchange="C.events[${i}].snd=this.value">${evSnd(e.snd)}</select><button class="sec" onclick="play(C.events[${i}].snd||$('soundArr').value)">&#9654;</button></div></div></div>
+<div class="row"><div><label>Shading behind the countdown</label><select onchange="C.events[${i}].shade=+this.value">${shadeOpts(e.shade,4)}</select></div>
+<div><label>Top and bottom bands (title, weather)</label><select onchange="C.events[${i}].bands=+this.value">${shadeOpts(e.bands??e.shade,5)}</select></div></div>
 <p style="text-align:right;margin:10px 0 0"><button class="del" onclick="if(confirm('Remove this event?')){C.events.splice(${i},1);renderEvs()}">Remove</button></p></div>`).join('')||'<p class="mut">No events yet. Add one below.</p>'}
-function addEv(){if(C.events.length>=6)return toast('Maximum of 6 events',1);C.events.push({name:'New event',target:'',place:'',img:'',shade:1});renderEvs()}
+function addEv(){if(C.events.length>=6)return toast('Maximum of 6 events',1);C.events.push({name:'New event',target:'',place:'',img:'',shade:1,bands:1});renderEvs()}
 async function geo(i){const q=$('q'+i).value.trim();if(!q)return;
   try{GR[i]=await placeSearch(q);const s=$('g'+i);if(!GR[i].length){s.style.display='none';return toast('No matches found',1)}
   s.innerHTML='<option value="">Choose a match&hellip;</option>'+GR[i].map((g,k)=>`<option value="${k}">${esc([g.name,g.admin1,g.country].filter(Boolean).join(', '))}</option>`).join('');s.style.display='block'}
@@ -203,12 +208,12 @@ async function loadSnds(){try{const r=await(await fetch('/api/sounds')).json();S
   $('sstor').textContent=`${r.storage}, ${Math.floor(r.free/1024)} KB free`;
   $('snds').innerHTML=SB.map(b=>`<div class="snd"><span>${esc(b.label)}</span><button class="sec" data-n="${esc(b.id)}" onclick="play(this.dataset.n)">&#9654; Play</button></div>`).join('')+
     SF.map(f=>`<div class="snd"><span>${esc(f.name)} <span class="mut">(${Math.ceil(f.size/1024)} KB)</span></span><button class="sec" data-n="${esc(f.name)}" onclick="play(this.dataset.n)">&#9654; Play</button><button class="del" data-n="${esc(f.name)}" onclick="delSnd(this.dataset.n)">Delete</button></div>`).join('');
-  if(C.soundMile!==undefined){gather();sndOpts()}}catch(e){}}
+  if(C.soundMile!==undefined){gather();sndOpts();renderEvs()}}catch(e){}}
 function play(n){post('/api/sound/play?name='+encodeURIComponent(n)+'&vol='+$('volume').value)}
 function preview(){play($('soundMile').value)}
 async function delSnd(n){if(!confirm('Delete '+n+'?'))return;await post('/api/sound/delete?name='+encodeURIComponent(n));
   gatherAlarms();['soundMile','soundArr'].forEach(k=>{if(C[k]==n)C[k]=k=='soundMile'?'builtin:chime':'builtin:fanfare'});
-  (C.alarms||[]).forEach(a=>{if(a.sound==n)a.sound='builtin:chime'});await loadSnds()}
+  (C.alarms||[]).forEach(a=>{if(a.sound==n)a.sound='builtin:chime'});(C.events||[]).forEach(e=>{if(e.snd==n)e.snd=''});await loadSnds()}
 $('sfile').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('sup').textContent='Uploading '+f.name+'…';
   try{const fd=new FormData();fd.append('f',f,f.name);const r=await fetch('/api/sound/upload',{method:'POST',body:fd});if(!r.ok)throw await r.text();toast('Sound added')}catch(x){toast(f.name+': '+x,1)}
   $('sup').textContent='';e.target.value='';await loadSnds()};
@@ -218,6 +223,7 @@ async function addRt(){const t=$('rt').value.trim();if(!t)return;
 $('rfile').onchange=async e=>{const f=e.target.files[0];if(!f)return;e.target.value='';
   try{const b=JSON.parse(await f.text());if(!b||!Array.isArray(b.events))throw 'not a countdown backup';
     if(!confirm('Replace all current settings and events with this backup?'))return;
+    b.host=C.host;  // a backup from another clock must not take over its name
     C=b;fill();await save();await loadSnds()}catch(x){toast('Restore failed: '+x,1)}};
 function flash(){const f=$('fw').files[0];if(!f)return toast('Choose firmware.bin first',1);
   if(!confirm('Install '+f.name+' (currently running '+$('fwv').textContent+')? The clock restarts when it finishes.'))return;
@@ -232,10 +238,13 @@ async function status(){try{const s=await(await fetch('/api/status')).json();ldr
   $('st').textContent=s.time+(s.active?' · showing: '+s.active:'');
   $('fwv').textContent='v'+s.fw;
   $('sys').innerHTML=`Firmware ${esc(s.fw)} &middot; IP ${esc(s.ip)} &middot; WiFi ${esc(s.ssid)} (${s.rssi} dBm) &middot; Free memory ${Math.floor(s.heap/1024)} KB (largest block ${Math.floor(s.maxBlock/1024)} KB) &middot; Up ${Math.floor(s.up/3600)}h ${Math.floor(s.up%3600/60)}m<br>Weather: ${esc(s.wx)}<br>Clock module (DS3231): ${esc(s.rtc)}<br>Last restart: ${esc(s.restart)} &middot; <a href="/api/restarts" target="_blank" style="color:var(--acc)">Restart log</a>`}catch(e){$('st').textContent='Clock not reachable'}}
-async function save(){gather();for(const e of C.events){if(!e.target)return toast('Set a date and time for "'+e.name+'"',1)}
+async function save(){const h0=C.host;gather();const hEd=C.host!==h0;for(const e of C.events){if(!e.target)return toast('Set a date and time for "'+e.name+'"',1)}
   // Alarms may have been changed on the clock since this page loaded: keep those unless changed here
-  if(!ALD){try{const f=await(await fetch('/api/config')).json();if(Array.isArray(f.alarms))C.alarms=f.alarms}catch(e){}}
+  if(!ALD||!hEd){try{const f=await(await fetch('/api/config')).json();if(!ALD&&Array.isArray(f.alarms))C.alarms=f.alarms;if(!hEd&&f.host)C.host=f.host}catch(e){}}
   try{const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(C)});if(!r.ok)return toast(await r.text(),1);toast('Saved');
-    C=await(await fetch('/api/config')).json();C.events=C.events||[];renderEvs();renderAlarms();sndOpts()}catch(e){toast('Clock not reachable',1)}}
+    C=await(await fetch('/api/config')).json();C.events=C.events||[];renderEvs();renderAlarms();sndOpts();$('host').value=C.host||'';if(hEd)moved()}catch(e){toast('Clock not reachable',1)}}
+// Renamed: if this page was opened by name, that address stops working, so go to the new one
+function moved(){document.title=C.host+' - Countdown Clock';if(!/\.local$/.test(location.hostname)||location.hostname==C.host+'.local')return;
+  toast('Renamed. Opening http://'+C.host+'.local');setTimeout(()=>{location.href='http://'+C.host+'.local/'},6000)}
 (async()=>{try{await loadImgs();await loadSnds();C=await(await fetch('/api/config')).json();C.events=C.events||[];fill()}catch(e){toast('Could not load settings',1)}status();setInterval(status,2000)})();
 </script></body></html>)HTML";

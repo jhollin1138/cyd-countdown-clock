@@ -341,7 +341,7 @@ static void infoDraw() {
   String lines[7] = {
     String(FW_NAME "  v" FW_VERSION) + (rtcPresent() ? "  + DS3231" : ""),
     "Created by " FW_AUTHOR,
-    "Settings page: http://" HOSTNAME ".local",
+    "Web: " + webAddr(),
     "IP address: " + (WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString() : String("not connected")),
     "WiFi: " + WiFi.SSID() + "  (" + String(WiFi.RSSI()) + " dBm)",
     "Free memory: " + String(ESP.getFreeHeap() / 1024) + " KB (block " + String(ESP.getMaxAllocHeap() / 1024) + " KB)",
@@ -776,17 +776,7 @@ static void alarmEditOpen(int i) {
   alIdx = i;
   al = cfg.alarms[i];
   al.on = true;  // setting an alarm turns it on; switch it off here if needed
-  alSounds = builtinSounds();
-  File dir = imgFS->open(soundDir());
-  if (dir && dir.isDirectory())
-    for (File f = dir.openNextFile(); f; f = dir.openNextFile()) {
-      if (f.isDirectory()) continue;
-      String n = f.name();
-      n = n.substring(n.lastIndexOf('/') + 1);
-      String lo = n;
-      lo.toLowerCase();
-      if (lo.endsWith(".mp3") || lo.endsWith(".wav") || lo.endsWith(".rtttl")) alSounds.push_back(n);
-    }
+  alSounds = allSounds();
   openFrom(UI_ALARM, UI_HOME);
 }
 
@@ -951,7 +941,7 @@ static void wifiConnect(const String& ssid, const String& pass) {
     delay(50);
   }
   if (WiFi.status() == WL_CONNECTED) {
-    displayMessage("Connected!", ssid, "http://" HOSTNAME ".local", WiFi.localIP().toString());
+    displayMessage("Connected!", ssid, webAddr(), WiFi.localIP().toString());
     delay(3500);
     scr = UI_WIFI;  // we're on the keyboard screen; return to wherever WiFi was opened from
     goBack();
@@ -1064,6 +1054,7 @@ static void tripEditOpen(int idx) {
     ed.target = formatLocal(tm);
     ed.img = "";
     ed.shade = 1;
+    ed.bands = 1;
   }
   edGen = configGen;
   xSemaphoreGive(dataMux);
@@ -1074,7 +1065,7 @@ static void tripEditOpen(int idx) {
   go(UI_TRIP);
 }
 
-static const char* SHADE_NAMES[4] = {"None", "Light", "Medium", "Dark"};
+static const char* SHADE_NAMES[5] = {"None", "Light", "Medium", "Dark", "Black"};
 
 static String imgLabel(const String& img) {
   if (!img.length()) return "Sunset";
@@ -1097,13 +1088,26 @@ static void tripRow(int r, const String& label, const String& val) {
   tft.drawLine(308, cy, 303, cy + 5, C_DIM);
 }
 
+// Half-width row: Photo | Sound, and the two shading settings Center | Bands
+static void halfCell(int r, int x, const String& label, const String& val) {
+  int y = TR_Y0 + r * TR_H, cy = y + (TR_H - 3) / 2;
+  tft.fillRoundRect(x, y, 154, TR_H - 3, 6, C_CARD);
+  tft.setTextFont(2);
+  int lw = tft.textWidth(label);
+  txt(tft, label, x + 8, cy, C_DIM, ML_DATUM, 0);
+  tft.setFreeFont(&FreeSans9pt7b);
+  txt(tft, fit(tft, val, 130 - lw), x + 146, cy, TFT_WHITE, MR_DATUM, 0);
+}
+
 static void tripDraw() {
   header(edIdx < 0 ? "New event" : "Edit event");
   tripRow(0, "Name", ed.name);
   tripRow(1, "When", fmtTarget(ed.target));
   tripRow(2, "Where", ed.place.length() ? ed.place : String("Not set"));
-  tripRow(3, "Photo", imgLabel(ed.img));
-  tripRow(4, "Shading", SHADE_NAMES[constrain(ed.shade, 0, 3)]);
+  halfCell(3, 4, "Photo", imgLabel(ed.img));
+  halfCell(3, 162, "Sound", ed.snd.length() ? soundLabel(ed.snd) : String("Default"));
+  halfCell(4, 4, "Center", SHADE_NAMES[constrain(ed.shade, 0, 3)]);
+  halfCell(4, 162, "Bands", SHADE_NAMES[constrain(ed.bands, 0, 4)]);
   if (edIdx >= 0) uiButton(4, 198, 110, 38, edDelArm ? "Tap again" : "Delete", C_RED);
   uiButton(206, 198, 110, 38, "Save", C_GREEN);
 }
@@ -1160,13 +1164,14 @@ static void tripDelete() {
 static void dateOpen();
 
 static void tripTouch(const TouchEvt& e) {
-  if (backHit(e)) { go(UI_TRIPS); return; }
+  if (backHit(e)) { audioStop(); go(UI_TRIPS); return; }
   if (e.type != T_TAP) return;
   if (e.y >= 196) {
     if (edIdx >= 0 && e.x < 118) {
       if (edDelArm) tripDelete();
       else { edDelArm = true; dirty = true; }
     } else if (e.x >= 202) {
+      audioStop();
       tripSave();
     }
     return;
@@ -1195,10 +1200,21 @@ static void tripTouch(const TouchEvt& e) {
       });
       break;
     case 4:
-      ed.shade = (ed.shade + 1) % 4;
+      if (e.x < 160) ed.shade = (ed.shade + 1) % 4;
+      else ed.bands = (ed.bands + 1) % 5;
       dirty = true;
       break;
     case 3: {
+      if (e.x >= 160) {
+        // cycle: Default -> each sound, with a preview
+        std::vector<String> opts = allSounds();
+        opts.insert(opts.begin(), String(""));
+        size_t k = std::find(opts.begin(), opts.end(), ed.snd) - opts.begin();
+        ed.snd = opts[(k + 1) % opts.size()];  // a missing file moves on to a listed sound
+        dirty = true;
+        audioPlay(ed.snd.length() ? ed.snd : cfg.soundArr);
+        break;
+      }
       // cycle: Sunset -> each photo
       std::vector<String> opts = {""};
       for (const String& s : images) opts.push_back(s);
@@ -1303,13 +1319,13 @@ static void dateTouch(const TouchEvt& e) {
 }
 
 // ---------- Settings ----------
-enum { ST_UNITS, ST_CLOCK, ST_BRIGHT, ST_QUIET, ST_SOUND, ST_TEST, ST_LED, ST_MODE, ST_DESK, ST_HOME, ST_WIFI,
+enum { ST_UNITS, ST_CLOCK, ST_BRIGHT, ST_QUIET, ST_SOUND, ST_TEST, ST_LED, ST_MODE, ST_DESK, ST_HOME, ST_HOST, ST_WIFI,
        ST_CAL, ST_INVERT, ST_FLIP, ST_RESTART, ST_COUNT };
 static int stOff = 0;
 
 static String stLabel(int i) {
   static const char* L[ST_COUNT] = {"Units", "Clock", "Brightness", "Quiet hours", "Sound", "Test sounds", "LED effects",
-                                    "Several events", "Desk if no events", "Home location", "WiFi", "Calibrate touch",
+                                    "Several events", "Desk if no events", "Home location", "Clock name", "WiFi", "Calibrate touch",
                                     "Invert colors", "Rotate 180", "Restart clock"};
   return L[i];
 }
@@ -1325,6 +1341,7 @@ static String stValue(int i) {
     case ST_MODE: return cfg.mode == "rotate" ? "Rotate" : "Show next";
     case ST_DESK: return onOff(cfg.deskWhenEmpty);
     case ST_HOME: return cfg.homeName.length() ? cfg.homeName : String("Not set");
+    case ST_HOST: return cfg.host + ".local";
     case ST_WIFI: return WiFi.status() == WL_CONNECTED ? WiFi.SSID() : String("Not connected");
     case ST_INVERT: return onOff(cfg.invert);
     case ST_FLIP: return onOff(cfg.flip);
@@ -1372,6 +1389,21 @@ static void settingsAct(int i) {
       kbOpen("Home city", cfg.homeName, 40, [](bool ok, const String& t) {
         if (ok && t.length()) geoSearch(t, UI_SETTINGS, [](const GeoHit& h) { setHome(h); go(UI_SETTINGS); });
         else go(UI_SETTINGS);
+      });
+      return;
+    case ST_HOST:
+      kbOpen("Name (web address)", cfg.host, HOST_MAX, [](bool ok, const String& t) {
+        if (ok && t.length()) {
+          String h = cleanHost(t);
+          if (h != cfg.host) {
+            cfg.host = h;
+            commitConfig(false);
+            hostChanged();
+            displayMessage("Clock renamed", "The settings page has moved to:", webAddr(), "The old address no longer works");
+            delay(5000);
+          }
+        }
+        go(UI_SETTINGS);
       });
       return;
     case ST_WIFI: openFrom(UI_WIFI, UI_SETTINGS); return;

@@ -492,7 +492,24 @@ void audioStop() {
 bool audioPlaying() { return playing || reqPending; }
 
 // which: 0 = milestone, 1 = arrival celebration
-void audioEvent(int which, bool force) {
+std::vector<String> allSounds() {
+  std::vector<String> v = builtinSounds();
+  File dir = imgFS->open(soundDir());
+  if (dir && dir.isDirectory())
+    for (File f = dir.openNextFile(); f; f = dir.openNextFile()) {
+      if (f.isDirectory()) continue;
+      String n = f.name();
+      n = n.substring(n.lastIndexOf('/') + 1);
+      String lo = n;
+      lo.toLowerCase();
+      if (lo.endsWith(".mp3") || lo.endsWith(".wav") || lo.endsWith(".rtttl")) v.push_back(n);
+    }
+  return v;
+}
+
+void audioEvent(int which, bool force, const String& own) {
   if (!force && (!cfg.sound || cfg.volume == 0 || inQuietHours())) return;
-  audioPlay(which == 1 ? cfg.soundArr : cfg.soundMile);
+  // An event's own sound, unless its file is gone (SD card swapped or removed)
+  bool useOwn = own.length() && (own.startsWith("builtin:") || imgFS->exists(String(soundDir()) + "/" + own));
+  audioPlay(which == 1 ? (useOwn ? own : cfg.soundArr) : cfg.soundMile);
 }

@@ -58,6 +58,24 @@ static String hhmmOr(JsonVariantConst v, const String& def) {
   return (sscanf(s.c_str(), "%d:%d", &h, &m) == 2 && h >= 0 && h < 24 && m >= 0 && m < 60) ? s : def;
 }
 
+String cleanHost(const String& in) {
+  String src = in, o;
+  src.trim();
+  int from = 0, len = src.length();
+  if (len > 7 && src.substring(0, 7) == "http://") from = 7;  // someone typed the whole address
+  for (int i = from; i < len && o.length() < HOST_MAX; i++) {
+    char c = src[i];
+    if (c == '.' || c == '/') break;  // drop ".local"
+    if (c >= 'A' && c <= 'Z') c += 32;
+    if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) o += c;
+    else if ((c == ' ' || c == '-' || c == '_') && o.length() && o[o.length() - 1] != '-') o += '-';
+  }
+  while (o.length() && o[o.length() - 1] == '-') o = o.substring(0, o.length() - 1);
+  return o.length() ? o : String(HOSTNAME);
+}
+
+String webAddr() { return "http://" + cfg.host + ".local"; }
+
 bool configFromJson(const String& in, Config& c, String& err) {
   JsonDocument d;
   DeserializationError e = deserializeJson(d, in);
@@ -65,6 +83,7 @@ bool configFromJson(const String& in, Config& c, String& err) {
   c = Config();
   c.tz = jstr(d["tz"], c.tz); c.tz.trim();
   if (!c.tz.length()) c.tz = Config().tz;
+  c.host = cleanHost(jstr(d["host"], HOSTNAME));
   c.metric = jbool(d["metric"], c.metric);
   c.h24 = jbool(d["h24"], c.h24);
   c.invert = jbool(d["invert"], c.invert);
@@ -138,6 +157,8 @@ bool configFromJson(const String& in, Config& c, String& err) {
     ev.img = jstr(o["img"], "");
     if (ev.img == "*") ev.img = "";  // slideshow was removed in v1.2
     ev.shade = jint(o["shade"], 1, 0, 3);
+    ev.bands = jint(o["bands"], ev.shade, 0, 4);  // before 1.7.0 one setting shaded everything
+    ev.snd = jstr(o["snd"], "");
     ev.ms = jint(o["ms"], 9999, -1, 99999);
     c.events.push_back(ev);
   }
@@ -147,6 +168,7 @@ bool configFromJson(const String& in, Config& c, String& err) {
 String configToJson() {
   JsonDocument d;
   d["tz"] = cfg.tz;
+  d["host"] = cfg.host;
   d["metric"] = cfg.metric;
   d["h24"] = cfg.h24;
   d["invert"] = cfg.invert;
@@ -198,6 +220,8 @@ String configToJson() {
     if (!isnan(e.lat)) { o["lat"] = e.lat; o["lon"] = e.lon; }
     o["img"] = e.img;
     o["shade"] = e.shade;
+    o["bands"] = e.bands;
+    o["snd"] = e.snd;
     o["ms"] = e.ms;
   }
   String out;

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.0
+- **Separate shading for the top and bottom bands.** The bands behind the event title, time and weather now have their own setting per event (None, Light, Medium, Dark or solid Black), independent of the shading behind the countdown. Set it in the event editor on the clock ("Bands") or on the settings page. Existing events look the same until you change it.
+- **Celebration sound per event.** Each event can have its own, or use the default. Set it in the event editor on the clock ("Sound") or on the settings page. The milestone sound is still shared by all events.
+- **Configurable clock name**, so you can run more than one clock on the same network (#2). Set it on the phone WiFi setup page, on the clock (Menu → Settings → Clock name) or on the settings page. A clock named `kitchen` is at `http://kitchen.local`. The default is still `countdown`.
+- README: a touchscreen board is required; what happens to alarms in a power outage; mounting the DS3231; press-and-hold in desk clock mode.
+
 ## 1.6.0
 - **Two alarms** on the desk clock: tap an alarm's bell (left of the time) to turn it on or off, hold it to set the time, repeat (once, every day, weekdays, weekends), sound and snooze length (5–10 minutes). Also on the settings page.
   - When an alarm goes off, the clock switches to the desk clock with large **Snooze** and **Stop** buttons, and lights the screen even during quiet hours.

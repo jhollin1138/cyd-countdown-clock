@@ -29,7 +29,8 @@ static bool haveCur = false;
 static bool sprOK = false;
 static uint32_t manualUntil = 0, lastRotate = 0, infoUntil = 0, celebUntil = 0;
 static int lastBucket = -99999, lastMinute = -1;
-static uint16_t shadeMul = 179;  // text panel brightness multiplier (/256) for the current trip
+// Brightness multipliers (/256) for the current event: behind the countdown, and the top/bottom bands
+static uint16_t shadeMul = 179, bandMul = 179;
 static time_t lastTick = 0;
 static bool waitMsgShown = false, portalDrawn = false;
 
@@ -158,12 +159,12 @@ void drawIcon(int x, int y, int size, int code, bool day) {
 static inline bool inRect(int x, int y, const Rect& r) {
   return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 }
-// Panel brightness for shading presets: none, light, medium, dark
-static const uint16_t SHADE_MUL[4] = {256, 179, 141, 96};  // 100%, 70%, 55%, 37.5%
-static inline uint16_t darken(uint16_t c) {
-  uint16_t r = (((c >> 11) & 31) * shadeMul) >> 8;
-  uint16_t g = (((c >> 5) & 63) * shadeMul) >> 8;
-  uint16_t b = ((c & 31) * shadeMul) >> 8;
+// Panel brightness for shading presets: none, light, medium, dark, black (bands only)
+static const uint16_t SHADE_MUL[5] = {256, 179, 141, 96, 0};  // 100%, 70%, 55%, 37.5%, 0%
+static inline uint16_t darken(uint16_t c, uint16_t mul) {
+  uint16_t r = (((c >> 11) & 31) * mul) >> 8;
+  uint16_t g = (((c >> 5) & 63) * mul) >> 8;
+  uint16_t b = ((c & 31) * mul) >> 8;
   return (r << 11) | (g << 5) | b;
 }
 
@@ -175,9 +176,12 @@ static void processBlock(int16_t x, int16_t y, uint16_t w, uint16_t h, uint16_t*
       int px = x + i;
       if (px >= 320) continue;
       uint16_t& c = bmp[j * w + i];
-      if (shadeMul < 256)
-        for (const Rect* p : PANELS)
-          if (inRect(px, py, *p)) { c = darken(c); break; }
+      for (const Rect* p : PANELS)
+        if (inRect(px, py, *p)) {
+          uint16_t mul = p == &R_MID ? shadeMul : bandMul;
+          if (mul < 256) c = darken(c, mul);
+          break;
+        }
       for (Region* rg : REGIONS)
         if (rg->buf && inRect(px, py, rg->r))
           rg->buf[(py - rg->r.y) * rg->r.w + (px - rg->r.x)] = c;
@@ -368,7 +372,7 @@ static void noTripOverlay() {
   tft.setTextFont(2);
   txt(tft, "Tap the screen to add one, or open", 160, 100, C_DIM, MC_DATUM);
   tft.setFreeFont(&FreeSansBold9pt7b);
-  txt(tft, "http://" HOSTNAME ".local", 160, 124, C_ACCENT, MC_DATUM);
+  txt(tft, webAddr(), 160, 124, C_ACCENT, MC_DATUM);
   tft.setTextFont(2);
   txt(tft, WiFi.localIP().toString(), 160, 150, C_DIM, MC_DATUM);
 }
@@ -376,6 +380,7 @@ static void noTripOverlay() {
 static void fullRedraw(time_t now) {
   const Event* e = haveCur ? &cur : nullptr;
   shadeMul = SHADE_MUL[e ? constrain(e->shade, 0, 3) : 1];
+  bandMul = SHADE_MUL[e ? constrain(e->bands, 0, 4) : 1];
   String bg = bgFor(e);
   if (!(bg.length() && drawJpeg(bg))) drawGradient();
 
@@ -467,7 +472,7 @@ static void celebrateEvent(int idx, int which, bool test) {
   }
   if (which == 1) {
     showCelebration("IT'S TIME!", "Enjoy " + name + "!");
-    audioEvent(1, test);
+    audioEvent(1, test, ok ? cfg.events[idx].snd : String(""));
     ledEffect(2, 60000, test);
     celebUntil = millis() + 20000;
   } else {
@@ -636,7 +641,7 @@ void displayLoop() {
     if (!waitMsgShown) {
       waitMsgShown = true;
       displayMessage(FW_NAME, "Waiting for the time from the internet...",
-                     "http://" HOSTNAME ".local", WiFi.localIP().toString());
+                     webAddr(), WiFi.localIP().toString());
     }
     return;
   }

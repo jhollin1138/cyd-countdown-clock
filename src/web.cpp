@@ -106,6 +106,9 @@ static void handleSave() {
   // A settings page from before 1.6.0 has no alarms: keep the clock's own instead of resetting them
   if (server.arg("plain").indexOf("\"alarms\"") < 0)
     for (int i = 0; i < NUM_ALARMS; i++) nc.alarms[i] = cfg.alarms[i];
+  // Likewise the clock name (new in 1.7.0)
+  if (server.arg("plain").indexOf("\"host\"") < 0) nc.host = cfg.host;
+  bool hostNew = nc.host != cfg.host;
   nc.calSet = cfg.calSet;
   nc.calSwap = cfg.calSwap;
   nc.calX0 = cfg.calX0;
@@ -134,6 +137,7 @@ static void handleSave() {
 
   applyTZ();
   saveConfig();
+  if (hostNew) hostChanged();
   if (dispChanged) applyDisplaySettings();
   if (uiActive()) uiClose();  // on-screen editors may be showing stale data
   needRedraw = true;
@@ -306,6 +310,10 @@ static void handleSoundDelete() {
   if (cfg.soundArr == n) { cfg.soundArr = Config().soundArr; ch = true; }
   for (Alarm& a : cfg.alarms)
     if (a.sound == n) { a.sound = Alarm().sound; ch = true; }
+  xSemaphoreTake(dataMux, portMAX_DELAY);
+  for (Event& e : cfg.events)
+    if (e.snd == n) { e.snd = ""; ch = true; }
+  xSemaphoreGive(dataMux);
   if (ch) saveConfig();
   server.send(200, "application/json", "{\"ok\":true}");
 }
