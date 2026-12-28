@@ -8,7 +8,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 
-#define FW_VERSION "1.7.0"
+#define FW_VERSION "1.7.1"
 #define FW_NAME "Countdown Clock"
 #define FW_AUTHOR "jhollin1138"
 #define MAX_EVENTS 6

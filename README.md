@@ -36,13 +36,14 @@ Created by **jhollin1138**.
 
 ## Hardware
 
-| Part | Notes |
-|---|---|
-| ESP32-2432S028R | **Touchscreen version required** (the "R" at the end means resistive touch). See the note below. Start with the `cyd` build. It works on the common single micro-USB version and on many two-USB (micro-USB + USB-C) boards. Use `cyd2usb` only if the picture is blank, garbled or has the wrong colors. |
-| 8 Ω speaker, 0.5–1 W | Plugs into the 2-pin 1.25 mm **SPEAK** connector |
-| microSD card (optional) | FAT32. Holds photos and sounds if you want more than internal flash allows. |
-| 5 V supply | USB, or 5 V into **VIN/GND** on the 4-pin 1.25 mm power connector (for example a USB-C converter, breakout, or a PD trigger board **set to 5 V**) |
-| DS3231 clock module (optional) | Keeps the time through power cuts and WiFi outages. See [Clock module](#clock-module-ds3231-optional). |
+<table>
+<tr><th align="left" width="220">Part</th><th align="left" width="618">Notes</th></tr>
+<tr><td>ESP32-2432S028R</td><td><strong>Touchscreen version required</strong> (the &quot;R&quot; at the end means resistive touch). See the note below. Start with the <code>cyd</code> build. It works on the common single micro-USB version and on many two-USB (micro-USB + USB-C) boards. Use <code>cyd2usb</code> only if the picture is blank, garbled or has the wrong colors.</td></tr>
+<tr><td>8 Ω speaker, 0.5–1 W</td><td>Plugs into the 2-pin 1.25 mm <strong>SPEAK</strong> connector</td></tr>
+<tr><td>microSD card (optional)</td><td>FAT32. Holds photos and sounds if you want more than internal flash allows.</td></tr>
+<tr><td>5 V supply</td><td>USB, or 5 V into <strong>VIN/GND</strong> on the 4-pin 1.25 mm power connector (for example a USB-C converter, breakout, or a PD trigger board <strong>set to 5 V</strong>)</td></tr>
+<tr><td>DS3231 clock module (optional)</td><td>Keeps the time through power cuts and WiFi outages. See <a href="#clock-module-ds3231-optional">Clock module</a>.</td></tr>
+</table>
 
 > **A touchscreen is required.** Non-touch versions of this board look nearly identical in listings, but they won't work. The first start stops at touch calibration, and the menu, weather forecast, desk clock mode, and the alarm Snooze and Stop buttons are all operated by touch.
 
@@ -90,7 +91,7 @@ The small "Raspberry Pi" style DS3231 module (5 pins: +, D, C, NC, −) connects
 3. Plug in the board and click **→ Upload** in the blue status bar. The default `cyd` environment works on most boards, including many two-USB ones. Pick `cyd2usb` only if the picture is blank, garbled or has the wrong colors. If the upload won't connect, hold **BOOT** as it starts.
 
 ### Option B: use a release file
-From the latest [release](../../releases/latest), download the `cyd` `-full.bin` file, for example `countdown-clock-cyd-v1.7.0-full.bin`. Use the `cyd2usb` file only if the picture is blank, garbled or has the wrong colors. Flash it at address **0x0** with the [Espressif web flasher](https://espressif.github.io/esptool-js/) in Chrome or Edge.
+From the latest [release](../../releases/latest), download the `cyd` `-full.bin` file, for example `countdown-clock-cyd-v1.7.1-full.bin`. Use the `cyd2usb` file only if the picture is blank, garbled or has the wrong colors. Flash it at address **0x0** with the [Espressif web flasher](https://espressif.github.io/esptool-js/) in Chrome or Edge.
 
 ### First start
 1. **Touch calibration**: tap the three crosses (a stylus or fingernail works best), then tap around to check the dots land under your finger.
@@ -106,30 +107,32 @@ Every clock starts out as `countdown`, so give each one its own name, for exampl
 Names use letters, numbers and dashes, up to 20 characters. The new address works within a few seconds. Your router may show the old name until the clock restarts. Set up new clocks one at a time, because they all use the same **Countdown-Setup** WiFi. Restoring a backup never changes a clock's name, so you can copy one clock's settings to another.
 
 ### Updating
-Build in VS Code with **✓ Build**. Besides the usual `.pio/build/cyd/firmware.bin`, the build saves a copy with the version in its name to the project's `firmware` folder, for example `firmware/countdown-clock-cyd-v1.7.0.bin`. On the settings page, go to **Firmware update** and choose that file (or the matching file from a release, for example `countdown-clock-cyd-v1.7.0.bin`; the `-full.bin` files are only for USB installs). Settings, photos and sounds are kept.
+Build in VS Code with **✓ Build**. Besides the usual `.pio/build/cyd/firmware.bin`, the build saves a copy with the version in its name to the project's `firmware` folder, for example `firmware/countdown-clock-cyd-v1.7.1.bin`. On the settings page, go to **Firmware update** and choose that file (or the matching file from a release, for example `countdown-clock-cyd-v1.7.1.bin`; the `-full.bin` files are only for USB installs). Settings, photos and sounds are kept.
 
 > **Upgrading from 1.0/1.1:** version 1.2 changes the flash layout, so the first install of 1.2 must be over USB, and it erases events, settings and photos stored in internal flash (WiFi is kept). Before flashing, save `http://countdown.local/api/config` as a file. Afterwards, re-upload your photos, then use **Restore from a backup file**.
 
 ## Using the clock
 
-| Gesture | Action |
-|---|---|
-| Swipe left / right | Next / previous event |
-| Tap the middle | Next event |
-| Tap the weather bar | Weather detail and 5-day forecast for that event's location. Swipe to see your other locations. |
-| Tap the time (top right) | Desk clock mode: large clock with home weather and your next event. It stays on, even after a restart, until you tap the back arrow or the clock face. |
-| Hold 1 s | Menu: brightness, volume, mute, Events, Weather (your home weather first), Desk clock, WiFi, Settings, Info |
-| Hold 8 s | Re-run touch calibration |
-| Tap a celebration | Dismiss it and stop the sound |
+<table>
+<tr><th align="left" width="220">Gesture</th><th align="left" width="618">Action</th></tr>
+<tr><td>Swipe left / right</td><td>Next / previous event</td></tr>
+<tr><td>Tap the middle</td><td>Next event</td></tr>
+<tr><td>Tap the weather bar</td><td>Weather detail and 5-day forecast for that event's location. Swipe to see your other locations.</td></tr>
+<tr><td>Tap the time (top right)</td><td>Desk clock mode: large clock with home weather and your next event. It stays on, even after a restart, until you tap the back arrow or the clock face.</td></tr>
+<tr><td>Hold 1 s</td><td>Menu: brightness, volume, mute, Events, Weather (your home weather first), Desk clock, WiFi, Settings, Info</td></tr>
+<tr><td>Hold 8 s</td><td>Re-run touch calibration</td></tr>
+<tr><td>Tap a celebration</td><td>Dismiss it and stop the sound</td></tr>
+</table>
 
 **On the desk clock**
 
-| Gesture | Action |
-|---|---|
-| Tap an alarm bell (left of the time) | Turn that alarm on or off. Orange = on, gray = off, yellow = snoozed (showing when it rings again). |
-| Hold an alarm bell | Set the alarm: time, repeat, sound, snooze length. On the minute arrows, hold to move 10 minutes at a time. |
-| Tap the weather | Full home forecast |
-| Tap or hold the time | Back to the countdown. The 1-second hold doesn't open the menu here; go back to the countdown first. |
+<table>
+<tr><th align="left" width="220">Gesture</th><th align="left" width="618">Action</th></tr>
+<tr><td>Tap an alarm bell (left of the time)</td><td>Turn that alarm on or off. Orange = on, gray = off, yellow = snoozed (showing when it rings again).</td></tr>
+<tr><td>Hold an alarm bell</td><td>Set the alarm: time, repeat, sound, snooze length. On the minute arrows, hold to move 10 minutes at a time.</td></tr>
+<tr><td>Tap the weather</td><td>Full home forecast</td></tr>
+<tr><td>Tap or hold the time</td><td>Back to the countdown. The 1-second hold doesn't open the menu here; go back to the countdown first.</td></tr>
+</table>
 
 ## Alarms
 
@@ -159,7 +162,7 @@ The same settings on the web page:
 - **RTTTL ringtones**: paste a line like `Tune:d=4,o=5,b=120:c,e,g,2c6` into **Add ringtone** on the settings page. [RTTTL Hub](https://rtttl-hub.io/collections/esphome) has a large collection ready to copy.
 - **MP3 / WAV**: upload short clips (under 30 s works best; playback stops after 90 s). The speaker output is 8-bit, so mono 22 kHz MP3s at 64 kbps sound the same as larger files and save space.
 - **Celebration sound per event**: choose one in the event's settings, on the clock or the web page. Events left on **Default** use the default celebration sound from the Sound section. The milestone sound is the same for every event.
-- Volume is on the settings page and in the on-screen menu. If even low settings are too loud for your speaker, a 10–22 Ω resistor in series with it helps.
+- Volume is on the settings page and in the on-screen menu. If even low settings are too loud for your speaker, a resistor in series with one speaker wire helps: 22 Ω for a little quieter, up to 68 Ω for a lot. It makes alarms quieter too, so test them afterwards.
 
 ## Storage
 

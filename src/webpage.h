@@ -84,6 +84,7 @@ progress{width:100%;height:16px;margin-top:8px}
 <div><label>Default celebration sound (each event can have its own)</label><select id="soundArr"></select></div></div>
 <div class="chk"><input type="checkbox" id="led"><span>RGB LED effects</span></div>
 <p><button class="sec" onclick="post('/api/test?w=0')">Test milestone</button> <button class="sec" onclick="post('/api/test?w=1')">Test celebration</button> <button class="sec" onclick="post('/api/sound/stop')">Stop sound</button></p>
+<p class="mut"><b>Test celebration</b> plays the sound for the event now showing on the clock. If that event is set to Default, you'll hear the default celebration sound. Save your changes before testing.</p>
 <h2 style="margin-top:18px">Sound library</h2>
 <p class="mut">Storage: <span id="sstor"></span>. Short clips work best (under 30 seconds; the clock stops anything after 90 s). Mono 22 kHz MP3s are small and sound the same on this speaker.</p>
 <div id="snds"></div>

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.1
+- **Less static at low volume,** most noticeable with MP3 and WAV clips. The speaker output has only 256 steps, and low volumes use just a few of them. The clock now sends sound at twice the rate and moves the leftover noise to frequencies too high to hear.
+- Settings page: a note next to the test buttons explains which celebration sound the test plays.
+
 ## 1.7.0
 - **Separate shading for the top and bottom bands.** The bands behind the event title, time and weather now have their own setting per event (None, Light, Medium, Dark or solid Black), independent of the shading behind the countdown. Set it in the event editor on the clock ("Bands") or on the settings page. Existing events look the same until you change it.
 - **Celebration sound per event.** Each event can have its own, or use the default. Set it in the event editor on the clock ("Sound") or on the settings page. The milestone sound is still shared by all events.

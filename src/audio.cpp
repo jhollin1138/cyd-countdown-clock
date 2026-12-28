@@ -11,7 +11,7 @@
 #define MINIMP3_NO_SIMD
 #include <minimp3.h>
 
-#define OUT_RATE 44100
+#define OUT_RATE 88200  // twice the usual rate, so quantization noise can be pushed above hearing
 #define SPK_PIN 26
 
 // ---------- Built-in tunes (original melodies) ----------
@@ -301,8 +301,8 @@ class DacOut {
     c.channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT;
     c.communication_format = (i2s_comm_format_t)I2S_COMM_FORMAT_STAND_MSB;
     c.intr_alloc_flags = ESP_INTR_FLAG_LEVEL1;
-    c.dma_buf_count = 8;
-    c.dma_buf_len = 128;
+    c.dma_buf_count = DMA_COUNT;
+    c.dma_buf_len = DMA_LEN;
     c.use_apll = false;
     c.tx_desc_auto_clear = false;
     if (i2s_driver_install(I2S_NUM_0, &c, 0, nullptr) != ESP_OK) return false;
@@ -310,6 +310,7 @@ class DacOut {
     installed = true;
     nbuf = 0;
     acc = 0;
+    prev = e1 = e2 = 0;
     ramp(0, 0x8000);
     return true;
   }
@@ -318,7 +319,7 @@ class DacOut {
     if (!installed) return;
     flush();
     ramp(0x8000, 0);
-    for (int i = 0; i < 8 * 128 + 16; i++) put(0);  // by the time this is queued, the ramp has played
+    for (int i = 0; i < DMA_COUNT * DMA_LEN + 16; i++) put(0);  // by the time this is queued, the ramp has played
     flush();
     i2s_driver_uninstall(I2S_NUM_0);
     rtc_gpio_deinit((gpio_num_t)SPK_PIN);
@@ -333,15 +334,14 @@ class DacOut {
     level = powf(v, 1.6f);  // perceptual curve: more control at the quiet end
   }
 
-  // One mono sample at the source rate -> zero or more output frames at 44.1 kHz
+  // One mono sample at the source rate -> output frames at OUT_RATE, on a straight line from the
+  // previous sample to this one
   void sample(int16_t s, int hz) {
-    int32_t v = constrain((int32_t)(s * level), -32767, 32767);
-    uint16_t u = (uint16_t)(v + 0x8000);
-    acc += OUT_RATE;
-    while (acc >= (uint32_t)hz) {
-      acc -= hz;
-      put(u);
-    }
+    float cur = s * level;
+    for (; acc < (uint32_t)OUT_RATE; acc += hz)
+      put(quantize((int32_t)(prev + (cur - prev) * ((float)acc / OUT_RATE))));
+    acc -= OUT_RATE;
+    prev = cur;
   }
 
   void flush() {
@@ -352,8 +352,25 @@ class DacOut {
   }
 
  private:
+  static const int DMA_COUNT = 8, DMA_LEN = 256;  // about 23 ms of sound
   bool installed = false;
   float level = 0;
+  float prev = 0;           // last source sample, after volume
+  int32_t e1 = 0, e2 = 0;   // rounding errors of the last two frames
+  uint32_t rnd = 0x1234567;
+
+  // The DAC only has 8 bits, and low volumes use just a few of its steps. Simply cutting a sample
+  // to 8 bits sounds like static. Instead, add a little random dither and feed each rounding error
+  // into the next frames, which moves the noise to frequencies too high to hear.
+  uint16_t quantize(int32_t v) {
+    rnd = rnd * 1664525u + 1013904223u;
+    int32_t dither = (int32_t)(rnd >> 25) - (int32_t)((rnd >> 18) & 127);
+    int32_t want = v - 2 * e1 + e2;
+    int32_t q = constrain((want + dither + 128) >> 8, -128, 127);
+    e2 = e1;
+    e1 = constrain(q * 256 - want, -512, 512);  // limited, so loud peaks can't make it unstable
+    return (uint16_t)((q + 128) << 8);
+  }
   uint32_t acc = 0;
   uint32_t buf[256];
   int nbuf = 0;
